@@ -583,7 +583,15 @@ const H = {
   'copy': el => copy(el.dataset.text),
   'apps-open': async () => { const r = await act(() => api('/api/apps/open', {})); if (r) toast(r.msg); },
   'cloud-sync': async () => { await act(() => api('/api/cloud/sync', {}), '正在同步……'); setTimeout(() => load(false), 4000); },
-  'cloud-deploy': async () => { await act(() => api('/api/cloud/deploy', {}), '正在更新手机网页……'); setTimeout(() => load(false), 5000); },
+  'cloud-deploy': async () => {
+    await act(() => api('/api/cloud/deploy', {}), '正在更新手机网页……');
+    const t = setInterval(async () => {  // 传完之前每 3 秒刷新一下进度
+      if (S.page !== 'settings') return clearInterval(t);
+      const c = await api('/api/cloud').catch(() => ({}));
+      if (!busy()) load(false);
+      if (!c.deploy_busy) clearInterval(t);
+    }, 3000);
+  },
   'live-start': async () => { toast('正在连接B站……'); if (await act(() => api('/api/live/start', {test: false}))) { S.live = true; go('live'); } },
   'live-test': async () => { if (await act(() => api('/api/live/start', {test: true}))) { S.live = true; go('live'); } },
   'live-stop': async () => { if (!confirm('确定要下播吗？会结束这一场，开始小复盘。')) return; const r = await act(() => api('/api/live/stop', {})); if (r) { S.live = false; toast('已下播'); go(r.session_id ? 'today' : 'today'); } },
