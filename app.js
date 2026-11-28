@@ -549,7 +549,7 @@ PAGES.settings = async () => {
   d.items.forEach(it => (groups[it.sec] = groups[it.sec] || []).push(it));
   const NAMES = {'开店': '开店时自动打开', '云同步': '云同步（Supabase）', '手机网页': '手机网页（GitHub Pages）', 'B站开放平台': 'B站开放平台（直播间连接）', 'DeepSeek': 'DeepSeek（故事、热点、复盘）', '设置': '常用', '悬浮窗': '悬浮面板', '菜单': '点单', '提醒': '提醒', '热点': '热点'};
   const HELP = {'身份码': '直播姬 / 开播设置里能看到。不要发给别人。', 'API密钥': 'platform.deepseek.com → API keys。不要发给别人。', '模型': '一般不用改', '录像文件夹': 'OBS 的录像保存位置',
-    '营业日': '用逗号隔开，比如 一,二,五,日', '面板不透明度': '0.4～1：越小背景越透明', '只有背景透明': '是 = 只有背景透明、字不变淡（重启助手后生效）；如果面板点不动或显示不对，改成“否”，就回到整个面板一起透明', '直播画面里隐藏': '是 = 直播画面和录像里看不到悬浮面板', '免费礼物': '“1分钟一次” 或 “只记录”', '语音模型': 'large-v3-turbo（显卡）',
+    '营业日': '用逗号隔开，比如 一,二,五,日', '面板不透明度': '0.4～1：越小背景越透明', '字号': '悬浮面板的字多大（默认 15，可以填 12～22）。面板上的 小 / 中 / 大 只改框的大小，字不变；改完点保存，面板会自动换过来', '只有背景透明': '是 = 只有背景透明、字不变淡（重启助手后生效）；如果面板点不动或显示不对，改成“否”，就回到整个面板一起透明', '直播画面里隐藏': '是 = 直播画面和录像里看不到悬浮面板', '免费礼物': '“1分钟一次” 或 “只记录”', '语音模型': 'large-v3-turbo（显卡）',
     'OBS路径': '空着 = 自动找（一般装在 C:\\Program Files\\obs-studio）。找不到时填 obs64.exe 的完整位置', 'VTS路径': '空着 = 通过 Steam 打开。不是 Steam 版就填 VTube Studio.exe 的完整位置',
     '地址': 'Supabase → Project Settings → API → Project URL', '公开密钥': 'Supabase → Project Settings → API Keys → publishable（或 anon public）', '邮箱': '在 Supabase → Authentication 里建的那个用户', 'GitHub仓库': '比如 yosumi/yosumi-app', 'GitHub令牌': 'GitHub → Settings → Developer settings → Fine-grained tokens，只选这个仓库，Contents 选 Read and write'};
   let phone = '';
