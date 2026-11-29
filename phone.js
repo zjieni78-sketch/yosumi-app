@@ -518,11 +518,11 @@ async function genStory(again) {
       + '\n\n## 最近的日本生活话题\n' + (jp.join('\n') || '无')
       + '\n\n## 菜单\n' + (A.menu || []).join('、');
     log('老板娘正在想今天的事……'); j.pct = 30;
-    const res = await chat(A.system, user, {max_tokens: 4000, temperature: 0.9, timeout: 180000});
+    const res = await chat(A.system, user, {max_tokens: 8000, temperature: 0.9, timeout: 240000});
     const title = (res.title || '今天的小事').trim(), body = (res.body || '').trim();
     if (!body) throw new Error('AI 没写出故事，点「换一个」再试一次');
     const rec = res.recommend || '';
-    const extra = {kind: res.kind || kind, opener: res.opener || '', asks: res.asks || [], recommend: (A.menu || []).includes(rec) ? rec : ''};
+    const extra = {kind: res.kind || kind, feel: res.feel || '', beats: res.beats || [], opener: res.opener || '', asks: res.asks || [], recommend: (A.menu || []).includes(rec) ? rec : ''};
     const nl = (res.new_lore || []).filter(x => typeof x === 'string' && x.trim()).map(x => ({_tmp: newId(), text: x.trim()}));
     record('/api/cloud/story_put', {_tmp: newId(), day: t, title, body, extra, new_lore: nl});
     log('写好了：' + title);
@@ -564,7 +564,7 @@ async function genTrends() {
       .map(it => ({...it, sources: src(it.sources)})).sort((a, b) => (b.importance || 0) - (a.importance || 0));
     const videos = (res.videos || []).filter(v => v && v.title && !blocked(String(v.title) + String(v.idea || ''))).map(v => ({...v,
       lines: typeof v.lines === 'string' ? v.lines.split('\n').filter(x => x.trim()) : v.lines, sources: src(v.sources)}));
-    const data = {date: t, items: items.slice(0, 10), note: res.note || '', videos: videos.slice(0, 5), count: results.length, created: Date.now() / 1000};
+    const data = {date: t, items: items.slice(0, 10), note: res.note || '', videos: videos.slice(0, 8), count: results.length, created: Date.now() / 1000};
     record('/api/cloud/trends_put', {day: t, data});
     log(`挑出了 ${data.items.length} 条热点、${data.videos.length} 个视频选题`);
     await sync(); await finish('trends:' + t);

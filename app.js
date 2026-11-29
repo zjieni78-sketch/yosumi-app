@@ -198,7 +198,8 @@ PAGES.story = async () => {
         ${viewId ? '' : '<button class="btn plain" data-act="story-new">换一个</button>'}</div>
       ${s.feedback ? `<div class="small dim" style="margin-top:10px">你的反馈：${esc(s.feedback)}</div>` : ''}</div>`;
   }
-  const side = s ? `<div class="card"><div class="label">开口可以这么说</div><div>${esc(s.opener || '—')}</div></div>
+  const side = s ? `${arr(s.beats).length ? `<div class="card sticky"><div class="label">直播时怎么讲${s.feel ? ' · ' + esc(s.feel) : ''}</div>${arr(s.beats).map((b, i) => `<div style="margin-top:4px">${i + 1}. ${esc(b)}</div>`).join('')}</div>` : ''}
+      <div class="card"><div class="label">开口可以这么说</div><div>${esc(s.opener || '—')}</div></div>
       <div class="card sky"><div class="label" style="color:#7d8aa3">抛给弹幕</div>${arr(s.asks).map(a => `<div>${esc(a)}</div>`).join('') || '—'}</div>
       ${s.recommend ? `<div class="card mint"><div class="label" style="color:#6f8a66">顺手推荐</div><b>${esc(s.recommend)}</b></div>` : ''}` : '';
   const lore = (d.lore_pending || []).map(l => `<div class="card sticky" style="padding:14px 18px"><div class="label">新设定，记进设定集吗？</div>
@@ -383,8 +384,11 @@ PAGES.trends = async () => {
   const vids = data ? (data.videos || []).map(v => `<div class="card peach" style="padding:14px 16px">
       <div class="row"><b style="flex:1">${esc(v.title)}</b><span class="chip ${v.urgency === '尽快拍' ? hot : 'navy'}">${esc(v.urgency || '')}</span></div>
       <div class="tiny dim" style="margin-top:3px">${esc(v.type || '')} · 约 ${esc(v.minutes || '1')} 分钟 · ${esc(v.status || '')}</div>
-      <div class="small" style="margin-top:4px">${esc(v.origin || '')}</div><div class="small" style="margin-top:4px;color:var(--navy)">${esc(v.idea || '')}</div>
+      <div class="small" style="margin-top:4px">${esc(v.origin || '')}</div>
+      ${v.fit ? `<div class="tiny" style="margin-top:4px;color:#6f8a66">${esc(v.fit)}</div>` : ''}
+      <div class="small" style="margin-top:4px;color:var(--navy)">${esc(v.idea || '')}</div>
       ${arr(v.lines).length ? `<div class="small hand" style="font-size:20px;margin-top:4px">${arr(v.lines).map(esc).join('<br>')}</div>` : ''}
+      ${arr(v.more).length ? `<div class="tiny" style="margin-top:6px"><b>还能这么拍：</b>${arr(v.more).map(esc).join('；')}</div>` : ''}
       ${v.copyright ? `<div class="tiny" style="color:var(--coral-d);margin-top:4px">版权提醒：${esc(v.copyright)}</div>` : ''}
       <div class="tiny" style="margin-top:4px">${arr(v.sources).map(s => `<a href="${esc(s.url)}" target="_blank">${esc((s.site || s.title).slice(0, 10))}</a>`).join(' ')}</div></div>`).join('') : '';
   return `<div class="page-h">${dateHead(data ? esc(data.note || '') : '', 'Trends')}<button class="btn ghost" data-act="trends-run">重新搜一次（约 0.1 元）</button></div>
