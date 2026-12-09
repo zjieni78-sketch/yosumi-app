@@ -30,7 +30,7 @@ function modal(html) { $('#modal').innerHTML = html ? `<div class="modal-bg" dat
 function copy(text) { navigator.clipboard?.writeText(text).then(() => toast('已复制台词'), () => {}); }
 
 const S = {page: 'today', arg: '', v: -1, home: null, jobs: {}, live: false, data: {}, storyTab: 'history', menuTab: '', viewerF: '全部', viewerQ: '', viewerSel: '', calM: '', calSel: '', editing: false};
-const NAV = [['today', '今日'], ['story', '故事'], ['live', '开播'], ['review', '复盘'], ['clips', '粗剪'], ['trends', '热点'], ['calendar', '日历'], ['viewers', '观众'], ['menu', '菜单'], ['settings', '设置']]
+const NAV = [['today', '今日'], ['story', '故事'], ['prep', '准备'], ['live', '开播'], ['review', '复盘'], ['clips', '粗剪'], ['trends', '热点'], ['memos', '小抄'], ['calendar', '日历'], ['viewers', '观众'], ['menu', '菜单'], ['prefs', '偏好'], ['settings', '设置']]
   .filter(([k]) => !(MOBILE && (k === 'live' || k === 'clips')));  // 手机上没有开播和粗剪
 
 function renderSide() {
@@ -77,7 +77,7 @@ async function load(scrollTop) {
 
 function busy() {
   const a = document.activeElement;
-  return S.editing || $('#modal').innerHTML || (a && $('#main').contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName));
+  return S.editing || S.memoEdit || $('#modal').innerHTML || (a && $('#main').contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName));
 }
 
 async function poll() {
@@ -143,7 +143,12 @@ PAGES.today = async () => {
         `<div class="row" style="margin-top:7px"><span class="mk ${ok ? 'on' : 'off'}">${ok ? '✓' : ''}</span>${n}${ok ? '' : '<span class="small dim">　还没做</span>'}</div>`).join('')}
       ${b.last && b.last.next ? `<div class="small" style="margin-top:10px;color:var(--navy)">下次要改：${esc(b.last.next)}</div>` : ''}</div>`
     : `<div class="card"><div class="label">复盘</div><div class="dim small">开播一次以后，这里会显示上一场的复盘。</div></div>`;
-  const sticky = `<div class="card sticky"><div class="label">小抄</div>
+  const pr = await api('/api/prep').catch(() => null);
+  const chosen = pr ? [...pr.topic.chosen.map(x => ['聊', x]), ...pr.act.chosen.map(x => ['玩', x])] : [];
+  const prepCard = `<div class="card" data-go="prep" style="cursor:pointer"><div class="label">这场准备聊 / 玩什么</div>
+      ${chosen.length ? chosen.map(([k, x]) => `<div class="row small" style="margin-top:4px"><span class="chip ${k === '聊' ? 'navy' : 'coral'}">${k}</span><span>${esc(x.title)}</span></div>`).join('')
+        : '<div class="small dim">还没定。去「准备」页挑一个大话题、一个直播时可以做的事 →</div>'}</div>`;
+  const sticky = `<div class="card sticky"><div class="label">提醒</div>
       ${h.unthanked.length ? `<div class="hand" style="font-size:22px">上次没来得及谢：</div>${h.unthanked.map(u =>
         `<div class="row small"><span>${esc(u.name)}<span class="dim">（${esc(u.what)}）</span></span><button class="chip green" data-act="unthanked-done" data-id="${u.id}">谢过了</button></div>`).join('')}<hr class="sep">` : ''}
       ${h.plans.length ? `<div class="small" style="font-weight:600">上次复盘的计划</div>${h.plans.map(p =>
@@ -166,7 +171,98 @@ PAGES.today = async () => {
         <div><div class="label" style="color:#7d8aa3">${S.live ? '正在营业' : '准备好了就开店'}</div><div style="font-size:30px;font-weight:700;color:var(--navy);letter-spacing:.1em">${S.live ? '直播中' : '开 播'}</div></div>
         <div class="row">${MOBILE ? `<span class="small dim">${S.live ? '电脑那边正在直播' : '开店请在电脑上点'}</span>` : S.live ? '<button class="btn" data-go="live">去直播面板</button>' : '<button class="btn big" data-act="live-start">开店</button><button class="btn ghost" data-act="live-test">测试模式</button>'}</div></div></div>
       <div class="card"><div class="label">今晚可能来的人</div><div class="row wrap">${likely}</div><hr class="sep"><div class="label">近 7 天的生日 / 纪念日</div>${dates}</div>
-    </div><div class="col">${trendCard}${reviewCard}${sticky}${week}</div></div>`;
+    </div><div class="col">${prepCard}${trendCard}${reviewCard}${sticky}${week}</div></div>`;
+};
+
+/* ============================== 准备：大话题 / 直播时可以做的事 ============================== */
+PAGES.prep = async () => {
+  const p = await api('/api/prep');
+  const col = (kind, name, sub) => {
+    const s = p[kind];
+    const detail = x => kind === 'topic'
+      ? `${x.hook ? `<div class="small" style="margin-top:6px;color:var(--navy)">开场：${esc(x.hook)}</div>` : ''}
+         ${x.own ? `<div class="small" style="margin-top:4px">先讲自己的：${esc(x.own)}</div>` : ''}
+         ${arr(x.questions).length ? `<div class="small" style="margin-top:4px">问观众：${arr(x.questions).map(esc).join(' / ')}</div>` : ''}
+         ${x.angle ? `<div class="tiny dim" style="margin-top:4px">${esc(x.angle)}</div>` : ''}`
+      : `<div class="row" style="margin-top:4px;gap:6px">${x.type ? `<span class="chip">${esc(x.type)}</span>` : ''}${x.load ? `<span class="chip ${x.load === '很轻' ? 'green' : x.load === '有点重' ? 'coral' : ''}">电脑压力：${esc(x.load)}</span>` : ''}</div>
+         ${x.what ? `<div class="small" style="margin-top:6px">${esc(x.what)}</div>` : ''}
+         ${x.setup ? `<div class="small" style="margin-top:4px;color:var(--navy)">准备：${esc(x.setup)}</div>` : ''}
+         ${x.interact ? `<div class="small" style="margin-top:4px">观众怎么玩：${esc(x.interact)}</div>` : ''}
+         ${arr(x.sources).length ? `<div class="tiny" style="margin-top:4px">${arr(x.sources).map(r => `<a href="${esc(r.url)}" target="_blank">${esc((r.site || r.title).slice(0, 14))}</a>`).join(' · ')}</div>` : ''}`;
+    const chosen = s.chosen.map(x => `<div class="list-row" style="margin-bottom:6px;align-items:flex-start"><span class="mk on" style="margin-top:2px">✓</span>
+        <div style="flex:1"><b>${esc(x.title)}</b>${x.mine ? '' : `<details><summary class="tiny dim" style="cursor:pointer">展开看看</summary>${detail(x)}</details>`}</div>
+        <a class="tiny" data-act="prep" data-a="unchoose" data-id="${x.id}">不要了</a><a class="tiny" data-act="prep" data-a="done" data-id="${x.id}">${kind === 'topic' ? '聊完了' : '做完了'}</a></div>`).join('')
+      || '<div class="small dim">还没定，从下面挑一个，或者自己写一个</div>';
+    const cands = s.cands.map(x => `<div class="card" style="padding:14px 16px;margin-bottom:10px"><div style="font-weight:700;font-size:17px">${esc(x.title)}</div>${detail(x)}
+        <div class="row" style="margin-top:10px;gap:10px"><button class="btn sm" data-act="prep" data-a="choose" data-id="${x.id}">${kind === 'topic' ? '就聊这个' : '就做这个'}</button>
+        <button class="btn sm ghost" data-act="prep" data-a="delete" data-id="${x.id}">删掉，换一个新的</button></div></div>`).join('');
+    return `<div class="col"><div class="card sky"><div class="h2" style="margin-bottom:4px">${name}</div><div class="tiny dim" style="margin-bottom:10px">${sub}</div>
+        <div class="label">这场定下来的</div>${chosen}
+        <div class="row" style="margin-top:10px"><input class="input" id="prepAdd_${kind}" placeholder="自己写一个，回车加进去"><button class="btn sm ghost" data-act="prep-add" data-kind="${kind}">加</button></div></div>
+      <div class="row" style="justify-content:space-between"><div class="h2">候选</div>
+        <button class="btn sm plain" data-act="prep" data-a="refill" data-kind="${kind}" data-all="1" ${s.busy ? 'disabled' : ''}>整批换掉</button></div>
+      ${s.error ? `<div class="card rose small">没想好：${esc(s.error)}</div>` : ''}
+      ${cands}${s.busy ? `<div class="card"><div class="empty">正在想新的……${kind === 'act' ? '（要先搜一下最近流行的玩法，大约 1 分钟）' : ''}</div></div>` : ''}
+      ${!s.busy && s.cands.length < 3 ? `<button class="btn coral" data-act="prep" data-a="refill" data-kind="${kind}">${s.cands.length ? '补满 3 个' : '给我 3 个'}</button>` : ''}
+      ${s.done.length ? `<details><summary class="small dim" style="cursor:pointer">最近${kind === 'topic' ? '聊过' : '做过'}的 ${s.done.length} 个</summary>
+        ${s.done.map(x => `<div class="row small" style="margin-top:4px"><span style="flex:1">${esc(x.title)}</span><a class="tiny" data-act="prep" data-a="remove" data-id="${x.id}">删除</a></div>`).join('')}</details>` : ''}</div>`;
+  };
+  return `<div class="page-h">${dateHead('直播前定好这场聊什么、做什么。下播以后，定下来的会自动算「聊过 / 做过」，AI 下次会避开。', 'Prep')}
+      <button class="btn ghost" data-go="prefs">改我的偏好</button></div>
+    <div class="grid2">${col('topic', '大话题', '能和观众聊很久的题目，比如「小时候做过的最后悔的事」。不想要的删掉，会马上补一个新的。')}
+      ${col('act', '直播时可以做的事', '不吃电脑性能的游戏、填表 / 测试、和观众一起玩的互动玩法……按「偏好」里写的设备情况来推荐。')}</div>`;
+};
+
+/* ============================== 偏好 ============================== */
+PAGES.prefs = async () => {
+  const p = await api('/api/prep');
+  return `<div class="page-h">${dateHead('写写你最近喜欢什么、关注什么。热点、视频选题、大话题、直播企划都会照着这里来推荐。', 'Likes')}</div>
+    <div class="card" style="max-width:860px">${p.fields.map(f => `<div style="margin-bottom:16px"><div style="font-weight:600;margin-bottom:4px">${esc(f.label)}</div>
+        <textarea class="input" rows="2" data-pref="${f.key}" placeholder="${esc(f.default || f.help)}">${esc(p.prefs[f.key] || '')}</textarea>
+        <div class="tiny dim" style="margin-top:3px">${esc(f.help)}</div></div>`).join('')}
+      <button class="btn" data-act="prefs-save">保存</button>
+      <div class="tiny dim" style="margin-top:8px">保存后：下一次搜热点、想大话题和直播企划时生效。想马上看效果，可以去「热点」点重新搜一次。</div></div>`;
+};
+
+/* ============================== 小抄 ============================== */
+PAGES.memos = async () => {
+  const d = await api('/api/memos');
+  S.memoCat = S.memoCat || '全部';
+  if (S.memoCat !== '全部' && !d.cats.includes(S.memoCat)) S.memoCat = '全部';
+  if (!d.cats.includes(S.memoNewCat)) S.memoNewCat = d.cats[0];
+  const q = (S.memoQ || '').trim();
+  const counts = {'全部': d.memos.length};
+  d.cats.forEach(c => counts[c] = 0);
+  d.memos.forEach(m => counts[m.cat] = (counts[m.cat] || 0) + 1);
+  const list = d.memos.filter(m => (S.memoCat === '全部' || m.cat === S.memoCat) && (!q || m.text.includes(q)));
+  const ago = t => { const s = Date.now() / 1000 - t; if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' 分钟前'; if (s < 86400) return Math.round(s / 3600) + ' 小时前'; const x = new Date(t * 1000); return `${x.getMonth() + 1}/${x.getDate()}`; };
+  const cards = list.map(m => S.memoEdit === m.id ? `<div class="card sky" style="padding:14px 16px">
+      <textarea class="input" id="memoEdit" rows="5">${esc(m.text)}</textarea>
+      <div class="row wrap" style="margin-top:8px;gap:6px">${d.cats.map(c => `<button class="chip ${c === S.memoEditCat ? 'on' : ''}" data-act="memo-editcat" data-c="${esc(c)}">${esc(c)}</button>`).join('')}
+        <span style="flex:1"></span><button class="btn sm" data-act="memo-save" data-id="${m.id}">保存</button><button class="btn sm plain" data-act="memo-cancel">取消</button></div></div>`
+    : `<div class="card${m.pinned ? ' sticky' : ''}" style="padding:14px 16px">
+      <div class="row"><span class="chip navy">${esc(m.cat)}</span>${m.pinned ? '<span class="tiny dim">置顶</span>' : ''}<span class="tiny dim" style="margin-left:auto">${ago(m.updated)}</span></div>
+      <div style="white-space:pre-wrap;margin-top:8px;line-height:1.8">${esc(m.text)}</div>
+      <div class="row" style="margin-top:8px;gap:14px"><a class="tiny" data-act="memo" data-a="pin" data-id="${m.id}">${m.pinned ? '取消置顶' : '置顶'}</a>
+        <a class="tiny" data-act="memo-edit" data-id="${m.id}" data-c="${esc(m.cat)}">编辑</a><a class="tiny" style="color:var(--coral-d)" data-act="memo-del" data-id="${m.id}">删除</a></div></div>`).join('');
+  const catAdmin = S.memoCatEdit ? `<div class="card" style="padding:14px 16px;margin-bottom:12px"><div class="label">管理分类</div>
+      ${d.cats.map((c, i) => `<div class="row" style="margin-top:6px;gap:8px"><input class="input" data-catname="${esc(c)}" value="${esc(c)}" style="width:150px">
+        <button class="chip" data-act="memo-cat" data-a="cat_rename" data-old="${esc(c)}">改名</button>
+        <button class="chip" data-act="memo-cat" data-a="cat_move" data-old="${esc(c)}" data-step="-1" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="chip" data-act="memo-cat" data-a="cat_move" data-old="${esc(c)}" data-step="1" ${i === d.cats.length - 1 ? 'disabled' : ''}>↓</button>
+        <button class="chip coral" data-act="memo-cat" data-a="cat_delete" data-old="${esc(c)}">删除</button><span class="tiny dim">${counts[c] || 0} 条</span></div>`).join('')}
+      <div class="row" style="margin-top:10px;gap:8px"><input class="input" id="catNew" placeholder="新分类名（8个字以内）" style="width:200px"><button class="btn sm" data-act="memo-cat" data-a="cat_add">加分类</button></div>
+      <div class="tiny dim" style="margin-top:6px">删除分类时，里面的小抄会移到最后一个分类。</div></div>` : '';
+  return `<div class="page-h">${dateHead('平时遇到能用的东西随手记：话题、梗、视频点子、想到的段子……分类可以自己加、改名、排序。手机上也能记。', 'Notes')}</div>
+    <div class="card" style="padding:16px 18px">
+      <textarea class="input" id="memoIn" rows="3" placeholder="${MOBILE ? '记点什么……' : '记点什么……（Ctrl + Enter 记下）'}"></textarea>
+      <div class="row wrap" style="margin-top:10px;gap:6px">${d.cats.map(c => `<button class="chip ${c === S.memoNewCat ? 'on' : ''}" data-act="memo-newcat" data-c="${esc(c)}">${esc(c)}</button>`).join('')}
+        <span style="flex:1"></span><button class="btn" data-act="memo-add">记下</button></div></div>
+    <div class="row wrap" style="margin:18px 0 12px;gap:6px">${['全部', ...d.cats].map(c => `<span class="chip ${c === S.memoCat ? 'on' : ''}" data-act="memo-filter" data-c="${esc(c)}" style="cursor:pointer">${esc(c)} ${counts[c] || 0}</span>`).join('')}
+      <a class="tiny" data-act="memo-catedit" style="margin-left:6px">${S.memoCatEdit ? '收起' : '管理分类'}</a>
+      <input class="input" id="memoQ" placeholder="搜索小抄（回车）" value="${esc(q)}" style="width:200px;margin-left:auto"></div>
+    ${catAdmin}
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">${cards || '<div class="small dim">还没有内容</div>'}</div>`;
 };
 
 /* ============================== 故事 ============================== */
@@ -582,6 +678,42 @@ PAGES.settings = async () => {
 
 /* ============================== 点击 ============================== */
 const H = {
+  prep: async el => {
+    const a = el.dataset.a;
+    if (a === 'remove' && !confirm('从记录里删掉？')) return;
+    const body = {act: a, id: el.dataset.id, kind: el.dataset.kind, all: !!el.dataset.all};
+    await act(() => api('/api/prep', body), {choose: '定下来了', delete: '删掉了，正在想新的……', refill: '正在想新的……', done: '记下了'}[a]);
+    load(false);
+  },
+  'prep-add': async el => {
+    const k = el.dataset.kind, inp = $('#prepAdd_' + k), t = inp.value.trim();
+    if (!t) return toast('写点什么再加吧', true);
+    if (await act(() => api('/api/prep', {act: 'add', kind: k, title: t}), '加进去了')) { inp.value = ''; load(false); }
+  },
+  'prefs-save': async () => {
+    const d = {}; document.querySelectorAll('[data-pref]').forEach(t => d[t.dataset.pref] = t.value);
+    await act(() => api('/api/prefs', d), '保存好了');
+  },
+  'memo-add': async () => {
+    const t = $('#memoIn').value.trim(); if (!t) return toast('写点什么再记吧', true);
+    if (await act(() => api('/api/memos', {act: 'add', text: t, cat: S.memoNewCat}), '记下了')) { $('#memoIn').value = ''; $('#memoIn').blur(); load(false); }
+  },
+  'memo-newcat': el => { S.memoNewCat = el.dataset.c; document.querySelectorAll('[data-act="memo-newcat"]').forEach(b => b.classList.toggle('on', b.dataset.c === S.memoNewCat)); },
+  'memo-editcat': el => { S.memoEditCat = el.dataset.c; document.querySelectorAll('[data-act="memo-editcat"]').forEach(b => b.classList.toggle('on', b.dataset.c === S.memoEditCat)); },
+  'memo-filter': el => { S.memoCat = el.dataset.c; load(false); },
+  'memo-catedit': () => { S.memoCatEdit = !S.memoCatEdit; load(false); },
+  memo: async el => { await act(() => api('/api/memos', {act: el.dataset.a, id: el.dataset.id})); load(false); },
+  'memo-edit': el => { S.memoEdit = +el.dataset.id; S.memoEditCat = el.dataset.c; load(false); },
+  'memo-cancel': () => { S.memoEdit = 0; load(false); },
+  'memo-save': async el => { if (await act(() => api('/api/memos', {act: 'edit', id: el.dataset.id, text: $('#memoEdit').value, cat: S.memoEditCat}), '已保存')) { S.memoEdit = 0; load(false); } },
+  'memo-del': async el => { if (!confirm('删除这条小抄？')) return; await act(() => api('/api/memos', {act: 'delete', id: el.dataset.id})); load(false); },
+  'memo-cat': async el => {
+    const a = el.dataset.a, body = {act: a, old: el.dataset.old, step: +(el.dataset.step || 0)};
+    if (a === 'cat_add') body.name = $('#catNew').value;
+    if (a === 'cat_rename') body.name = document.querySelector(`[data-catname="${CSS.escape(el.dataset.old)}"]`).value;
+    if (a === 'cat_delete' && !confirm(`删除分类「${el.dataset.old}」？里面的小抄会移到最后一个分类。`)) return;
+    if (await act(() => api('/api/memos', body))) load(false);
+  },
   'modal-close': () => modal(''),
   'modal-close-bg': (el, e) => { if (e.target === el) modal(''); },
   'copy': el => copy(el.dataset.text),
@@ -703,6 +835,9 @@ document.addEventListener('keydown', e => {
   const map = {noteIn: 'note-add', vAsk: 'v-ask', loreIn: 'lore-add', tDm: 't', topicAdd: 'topic-add'};
   if (map[id]) { e.preventDefault(); const fake = id === 'tDm' ? {dataset: {t: 'danmaku'}} : {dataset: {}}; H[map[id]](fake); }
   if (id === 'vCall') H['v-save']({dataset: {k: 'call'}});
+  if (id === 'memoIn' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); H['memo-add'](); }
+  if (id === 'memoQ') { S.memoQ = e.target.value; load(false); }
+  if (id.startsWith('prepAdd_')) { e.preventDefault(); H['prep-add']({dataset: {kind: id.slice(8)}}); }
 });
 
 (async () => {

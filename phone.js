@@ -201,6 +201,42 @@ const PATCH = [
     VIEW['/api/trends?day=' + b.day] = obj;
     if (!base.day || base.day <= b.day) VIEW['/api/trends'] = clone(obj);
   }],
+  [/^\/api\/prep$/, (m, b, op) => {
+    const p = V('/api/prep'); if (!p) return;
+    const all = k => [...p[k].cands, ...p[k].chosen, ...p[k].done];
+    const find = id => { for (const k of ['topic', 'act']) { const x = all(k).find(x => String(x.id) === String(id)); if (x) return [k, x]; } return [null, null]; };
+    const [k, x] = b.id !== undefined ? find(b.id) : [null, null];
+    const drop = (kk, xx) => { for (const s of ['cands', 'chosen', 'done']) p[kk][s] = p[kk][s].filter(y => y !== xx); };
+    if (b.act === 'choose' && x) { drop(k, x); p[k].chosen.unshift(x); }
+    if (b.act === 'unchoose' && x) { drop(k, x); p[k].cands.push(x); }
+    if (b.act === 'delete' && x) drop(k, x);
+    if (b.act === 'done' && x) { drop(k, x); p[k].done.unshift(x); }
+    if (b.act === 'remove' && x) drop(k, x);
+    if (b.act === 'add' && b.title && p[b.kind] && !all(b.kind).some(y => String(y.id) === String(b._tmp))) p[b.kind].chosen.unshift({id: b._tmp, title: b.title.trim().slice(0, 40), mine: true});
+    if (b.act === 'refill' && b.all && p[b.kind]) p[b.kind].cands = [];
+  }],
+  [/^\/api\/cloud\/prep_put$/, (m, b) => {
+    const p = V('/api/prep'); if (!p) return;
+    for (const it of b.items || []) {
+      const k = it.kind === 'act' ? 'act' : 'topic';
+      if (!p[k].cands.some(y => String(y.id) === String(it._tmp))) p[k].cands.push({...it, id: it._tmp});
+    }
+  }],
+  [/^\/api\/prefs$/, (m, b) => { const p = V('/api/prep'); if (p) p.prefs = {...p.prefs, ...b}; }],
+  [/^\/api\/memos$/, (m, b, op) => {
+    const d = V('/api/memos'); if (!d) return;
+    const now = op.ts / 1000, mm = d.memos.find(x => String(x.id) === String(b.id));
+    const cat = d.cats.includes(b.cat) ? b.cat : d.cats[d.cats.length - 1];
+    if (b.act === 'add' && !d.memos.some(x => String(x.id) === String(b._tmp))) d.memos.unshift({id: b._tmp, text: (b.text || '').trim(), cat, pinned: 0, created: now, updated: now});
+    if (b.act === 'edit' && mm) { mm.text = (b.text || '').trim(); mm.cat = cat; mm.updated = now; }
+    if (b.act === 'pin' && mm) mm.pinned = mm.pinned ? 0 : 1;
+    if (b.act === 'delete') d.memos = d.memos.filter(x => String(x.id) !== String(b.id));
+    if (b.act === 'cat_add' && b.name && !d.cats.includes(b.name.trim())) d.cats.push(b.name.trim().slice(0, 8));
+    if (b.act === 'cat_rename' && d.cats.includes(b.old) && b.name) { const n = b.name.trim().slice(0, 8); d.cats[d.cats.indexOf(b.old)] = n; d.memos.forEach(x => { if (x.cat === b.old) x.cat = n; }); }
+    if (b.act === 'cat_delete' && d.cats.includes(b.old) && d.cats.length > 1) { d.cats = d.cats.filter(c => c !== b.old); const to = d.cats[d.cats.length - 1]; d.memos.forEach(x => { if (x.cat === b.old) x.cat = to; }); }
+    if (b.act === 'cat_move' && d.cats.includes(b.old)) { const i = d.cats.indexOf(b.old), j = Math.max(0, Math.min(d.cats.length - 1, i + (b.step || 0))); d.cats.splice(j, 0, d.cats.splice(i, 1)[0]); }
+    d.memos.sort((a, c) => (c.pinned - a.pinned) || (c.updated - a.updated));
+  }],
   [/^\/api\/cloud\/seen$/, (m, b) => { const h = V('/api/home'); if (h && b.trends) h._trends_seen = b.trends; }],
   [/^\/api\/cloud\/review_put$/, (m, b) => {
     const sid = String(b.sid), d = V('/api/review/' + sid); if (!d) return;
@@ -296,6 +332,12 @@ function getRoute(path, q) {
   if (path === '/api/viewers') return viewersView((q.get('q') || '').trim(), q.get('f') || '全部');
   if ((m = path.match(/^\/api\/viewer\/([^/]+)$/))) return V(vkey(m[1])) || ERR('找不到这位客人', 404);
   if (path === '/api/menu') return V('/api/menu') || ERR('菜单还没从电脑同步过来', 404);
+  if (path === '/api/prep') {
+    const p = clone(V('/api/prep')); if (!p) return ERR('还没从电脑同步过来', 404);
+    for (const k of ['topic', 'act']) { const j = JOBS['prep_' + k]; p[k].busy = busyJob('prep_' + k); p[k].error = j && j.done ? j.error : ''; }
+    return p;
+  }
+  if (path === '/api/memos') return V('/api/memos') || {cats: ['话题', '灵感', '视频', '梗', '待办', '其他'], memos: []};
   if (path === '/api/recordings') return {folder: '', exists: false, files: []};
   if (path === '/api/settings') return {items: [], logs: [], base: ''};
   return ERR('手机上没有这个功能', 404);
@@ -337,6 +379,28 @@ async function post(path, body, raw) {
   }
   if (/^\/api\/viewer\/[^/]+$/.test(path) && body.ask) body._tmp = newId();
   if (path === '/api/topic' && body.next) return {ok: true};
+  if (path === '/api/prep') {
+    const p = V('/api/prep'); if (!p) return ERR('还没从电脑同步过来');
+    if (body.act === 'add') { if (!(body.title || '').trim()) return ERR('写点什么再加吧'); body._tmp = newId(); }
+    let kind = body.kind;
+    if (body.id !== undefined) for (const k of ['topic', 'act']) if ([...p[k].cands, ...p[k].chosen, ...p[k].done].some(x => String(x.id) === String(body.id))) kind = k;
+    body.noregen = true;  // 补新的由手机自己来写，电脑那边只照做修改
+    if (body.act === 'delete' && body.id !== undefined) { const x = [...p.topic.cands, ...p.act.cands].find(x => String(x.id) === String(body.id)); if (x) body.title = x.title; }
+    record(path, body);
+    if (['choose', 'delete', 'refill'].includes(body.act) && (kind === 'topic' || kind === 'act')) {
+      if (!aiCfg().key) return {ok: true, msg: '电脑那边还没有填 DeepSeek 的密钥，新的候选要等电脑来写'};
+      genPrep(kind);
+    }
+    return {ok: true};
+  }
+  if (path === '/api/memos') {
+    const d = V('/api/memos') || {cats: [], memos: []};
+    if (body.act === 'add') { if (!(body.text || '').trim()) return ERR('写点什么再记吧'); body._tmp = newId(); }
+    if (body.act === 'edit' && !(body.text || '').trim()) return ERR('内容不能为空');
+    if (body.act === 'cat_add') { const n = (body.name || '').trim(); if (!n) return ERR('分类名不能为空'); if (d.cats.includes(n)) return ERR('已经有这个分类了'); }
+    if (body.act === 'cat_rename') { const n = (body.name || '').trim(); if (!n) return ERR('分类名不对'); if (n !== body.old && d.cats.includes(n)) return ERR('已经有这个分类了'); }
+    if (body.act === 'cat_delete' && d.cats.length <= 1) return ERR('至少要留一个分类');
+  }
   record(path, body);
   if (path === '/api/topic' && body.generate) return {ok: true, msg: '电脑开着的时候会生成新话题'};
   if (path === '/api/menu') return {ok: true, menu: V('/api/menu')};
@@ -452,12 +516,26 @@ function parseJSON(text) {
   text = (text || '').trim();
   try { return JSON.parse(text); } catch (e) { const m = text.match(/\{[\s\S]*\}/); if (m) return JSON.parse(m[0]); throw new Error('AI 返回的不是完整的 JSON'); }
 }
+/* 请求看门狗：iPhone 切到后台 / 锁屏时，正在进行的请求常常被系统悄悄掐断，计时器也会暂停，
+   以前会一直卡在「正在想……」。现在按真实时间检查，超时就中断；从后台回来时，后台期间的请求直接中断重来。 */
+const FLIGHT = new Set();
+let hiddenAt = 0;
+function track(ctl, timeout) { const f = {ctl, start: Date.now(), timeout, why: ''}; FLIGHT.add(f); return f; }
+setInterval(() => { const now = Date.now(); for (const f of FLIGHT) if (now - f.start > f.timeout) { f.why = 'timeout'; f.ctl.abort(); } }, 3000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+  const away = Date.now() - hiddenAt;
+  for (const f of FLIGHT) {
+    if (Date.now() - f.start > f.timeout) { f.why = 'timeout'; f.ctl.abort(); }
+    else if (hiddenAt && f.start < hiddenAt && away > 15000) { f.why = 'background'; f.ctl.abort(); }
+  }
+});
 async function chat(system, user, {max_tokens = 8000, temperature = 0.4, images = [], timeout = 300000} = {}) {
   const A = aiCfg(); if (!A.key) throw new Error('电脑那边还没有填 DeepSeek 的密钥');
   const content = images.length ? [{type: 'text', text: user}, ...images.map(u => ({type: 'image_url', image_url: {url: u}}))] : user;
   let last;
   for (let i = 0; i < 2; i++) {
-    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), timeout);
+    const ctl = new AbortController(), fl = track(ctl, timeout), tm = setTimeout(() => ctl.abort(), timeout);
     try {
       const r = await realFetch(A.chat_url || 'https://api.deepseek.com/chat/completions', {method: 'POST', signal: ctl.signal,
         headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + A.key},
@@ -472,18 +550,23 @@ async function chat(system, user, {max_tokens = 8000, temperature = 0.4, images 
       const d = await r.json();
       return parseJSON(((d.choices || [])[0] || {}).message ? d.choices[0].message.content : '');
     } catch (e) {
-      last = e.name === 'AbortError' ? new Error('DeepSeek 太久没回应') : e;
+      last = e.name === 'AbortError' ? new Error(fl.why === 'background' ? '被中断了，点「换一个」再试一次' : 'DeepSeek 太久没回应，点「换一个」再试一次') : e;
       if (e.fatal) throw last;
-      await sleep(3000);
-    } finally { clearTimeout(tm); }
+      await sleep(fl.why === 'background' ? 300 : 3000);
+    } finally { clearTimeout(tm); FLIGHT.delete(fl); }
   }
   throw last;
 }
 async function search(query, count = 8) {
   const A = aiCfg();
-  const r = await realFetch(A.search_url || 'https://api.deepseek.com/v1/tools/search', {method: 'POST',
-    headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + A.key},
-    body: JSON.stringify({query: query.slice(0, 128), count, need_content: false})});
+  const ctl = new AbortController(), fl = track(ctl, 40000);
+  let r;
+  try {
+    r = await realFetch(A.search_url || 'https://api.deepseek.com/v1/tools/search', {method: 'POST', signal: ctl.signal,
+      headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + A.key},
+      body: JSON.stringify({query: query.slice(0, 128), count, need_content: false})});
+  } catch (e) { throw new Error(e.name === 'AbortError' ? '搜索太久没回应' : '搜索连不上：' + e.message); }
+  finally { FLIGHT.delete(fl); }
   if (!r.ok) throw new Error('搜索失败 ' + r.status + ({401: '：API密钥不对', 402: '：DeepSeek 余额不足', 429: '：请求太频繁'}[r.status] || ''));
   return (await r.json()).results || [];
 }
@@ -537,8 +620,9 @@ async function genTrends() {
     log('正在搜索国内 / 日本 / 中日 / 短视频的热点……（请先别关掉这个页面）');
     const after = daysAgo(A.days || 12), seenU = new Set(), seenT = new Set(), results = [];
     let errors = 0;
-    for (let i = 0; i < A.queries.length; i++) {
-      const [cat, q] = A.queries[i];
+    const QS = [...A.queries, ...prefQueries(V('/api/prep'))];
+    for (let i = 0; i < QS.length; i++) {
+      const [cat, q] = QS[i];
       let res;
       try { res = await search(q.replace('{after}', after), A.count || 8); }
       catch (e) { errors++; log('　⚠ ' + e.message); if (errors >= 3 || /密钥|余额/.test(e.message)) throw e; continue; }
@@ -548,13 +632,13 @@ async function genTrends() {
         seenU.add(url); seenT.add(tk);
         results.push({cat, title, url, site: r.site_name || '', date: (r.date || '').slice(0, 10), text: (r.summary || r.snippet || '').replace(/\n/g, ' ').slice(0, 220)});
       }
-      j.pct = Math.round(5 + 50 * (i + 1) / A.queries.length); bump();
-      if ((i + 1) % 6 === 0) log(`　已搜 ${i + 1}/${A.queries.length} 组，收集到 ${results.length} 条`);
+      j.pct = Math.round(5 + 50 * (i + 1) / QS.length); bump();
+      if ((i + 1) % 6 === 0) log(`　已搜 ${i + 1}/${QS.length} 组，收集到 ${results.length} 条`);
     }
     if (!results.length) throw new Error('一条搜索结果都没拿到');
     log(`共 ${results.length} 条，交给 AI 筛选排序……`); j.pct = 60;
     const lines = results.map((r, i) => `[${i}] (${r.cat}) ${r.title} ｜${r.site} ${r.date}｜${r.text}`);
-    let user = `今天是 ${t}。\n\n## 搜索结果\n` + lines.join('\n');
+    let user = `今天是 ${t}。\n\n## 主播自己写的偏好（挑选补课和视频选题时优先照顾这些，但不要因此硬塞不热的内容）\n${prefsText(V('/api/prep'))}\n\n## 搜索结果\n` + lines.join('\n');
     if ((A.prev || []).length) user += '\n\n## 上次补课清单的标题\n' + A.prev.join('\n');
     const done = A.done || [], doneT = new Set(done.map(d => d.title));
     if (done.length) user += '\n\n## 已经补完的\n' + done.map(d => `${d.title}：${d.what || ''}`).join('\n');
@@ -568,6 +652,49 @@ async function genTrends() {
     record('/api/cloud/trends_put', {day: t, data});
     log(`挑出了 ${data.items.length} 条热点、${data.videos.length} 个视频选题`);
     await sync(); await finish('trends:' + t);
+  });
+}
+
+function prefsText(p) {
+  if (!p) return '（没写）';
+  return (p.fields || []).filter(f => f.key !== 'keywords').map(f => `- ${f.label}：${(p.prefs || {})[f.key] || '（没写）'}`).join('\n');
+}
+function prefQueries(p) {
+  return (((p && p.prefs) || {}).keywords || '').replace(/[，、]/g, ',').split(',').map(s => s.trim()).filter(Boolean).slice(0, 8)
+    .map(kw => [kw.slice(0, 10), `${kw.slice(0, 30)} 最新 热门 after:{after}`]);
+}
+function genPrep(kind) {
+  const key = 'prep_' + kind;
+  if (busyJob(key)) return;
+  return runJob(key, kind === 'topic' ? '想大话题' : '想直播时可以做的事', async (j, log) => {
+    const A = aiCfg().prep; if (!A) throw new Error('还没从电脑同步过需要的资料');
+    const p = V('/api/prep'); const s = p[kind];
+    const n = 3 - s.cands.length; if (n <= 0) return;
+    const titles = arr => arr.map(x => x.title);
+    const user = `## 主播的人设\n${A.persona}\n\n## 主播写的偏好\n${prefsText(p)}`
+      + '\n\n## 已经有的候选（不要重复）\n' + (titles([...s.cands, ...s.chosen]).join('\n') || '没有')
+      + '\n\n## 最近删掉的（说明不想要这种）\n' + (M.ops.filter(o => o.path === '/api/prep' && o.body.act === 'delete').map(o => o.body.title || '').filter(Boolean).join('\n') || '没有')
+      + '\n\n## 最近已经聊过 / 做过的\n' + (titles(s.done).join('\n') || '没有')
+      + `\n\n请想 ${n} 个新的${kind === 'topic' ? '大话题' : '直播时可以做的事'}。`;
+    let res, results = [];
+    if (kind === 'topic') {
+      log('正在想……'); res = await chat(A.topic_system.replace('%d', n), user, {max_tokens: 3000, timeout: 180000});
+    } else {
+      log('正在搜最近流行的直播玩法……');
+      const after = daysAgo(60);
+      for (const q of A.act_queries) {
+        try { for (const r of await search(q.replace('{after}', after), 6)) if ((r.title || '').trim()) results.push({title: r.title.trim(), url: r.url || '', site: r.site_name || '', text: (r.summary || r.snippet || '').replace(/\n/g, ' ').slice(0, 160)}); } catch (e) {}
+      }
+      log('正在想……');
+      res = await chat(A.act_system.replace('%d', n), user + '\n\n## 搜索结果\n' + (results.map((r, i) => `[${i}] ${r.title}｜${r.site}｜${r.text}`).join('\n') || '没有'), {max_tokens: 4000, timeout: 240000});
+    }
+    const items = (res.items || []).filter(it => it && it.title).slice(0, n).map(it => {
+      if (kind === 'act') it.sources = (it.sources || []).map(x => results[parseInt(x, 10)]).filter(Boolean).slice(0, 3).map(r => ({title: r.title, url: r.url, site: r.site}));
+      return {...it, kind, _tmp: newId()};
+    });
+    if (!items.length) throw new Error('AI 没给出内容，再点一次试试');
+    record('/api/cloud/prep_put', {items});
+    log(`想好了 ${items.length} 个`);
   });
 }
 
