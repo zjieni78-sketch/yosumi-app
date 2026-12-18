@@ -158,3 +158,14 @@ body.mobile .daycell .tiny[style*="navy-l"]{font-size:0!important;height:5px;pad
 body.mobile .daycell .mk{font-size:8px;width:11px;height:11px;line-height:11px}
 body.mobile .daycell .row[style*="gap:3px"]{gap:1px!important;flex-wrap:wrap}
 body.mobile .sticky-side{display:none}  /* 「试一下」只在电脑上用 */
+
+/* 页面顶上的小分类 */
+.subnav{display:flex;gap:4px;flex-wrap:wrap;margin:-8px 0 16px;padding:4px;background:rgba(241,235,224,.75);border-radius:14px;width:fit-content;max-width:100%}
+.subnav button{border:none;background:transparent;border-radius:10px;padding:6px 16px;font-size:15px;color:var(--sub);display:flex;align-items:center;gap:6px}
+.subnav button:hover{background:rgba(255,255,255,.6)}
+.subnav button.on{background:#fff;color:var(--navy);font-weight:600;box-shadow:0 1px 4px rgba(120,90,50,.12)}
+.subnav .badge{font-size:11px;color:#fff;background:var(--coral);border-radius:9px;padding:0 7px;font-weight:600}
+.subnav .dot{width:8px;height:8px;border-radius:50%;background:var(--coral);display:inline-block}
+body.mobile .subnav{flex-wrap:nowrap;overflow-x:auto;width:auto;margin:0 0 12px}
+body.mobile .subnav button{flex:none;padding:6px 12px;font-size:14px}
+

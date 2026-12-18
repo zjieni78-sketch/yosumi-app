@@ -30,27 +30,53 @@ function modal(html) { $('#modal').innerHTML = html ? `<div class="modal-bg" dat
 function copy(text) { navigator.clipboard?.writeText(text).then(() => toast('已复制台词'), () => {}); }
 
 const S = {page: 'today', arg: '', v: -1, home: null, jobs: {}, live: false, data: {}, storyTab: 'history', menuTab: '', viewerF: '全部', viewerQ: '', viewerSel: '', calM: '', calSel: '', editing: false};
-const NAV = [['today', '今日'], ['story', '故事'], ['prep', '准备'], ['live', '开播'], ['review', '复盘'], ['clips', '粗剪'], ['trends', '热点'], ['memos', '小抄'], ['ledger', '记账'], ['calendar', '日历'], ['viewers', '观众'], ['menu', '菜单'], ['prefs', '偏好'], ['settings', '设置']]
-  .filter(([k]) => !(MOBILE && (k === 'live' || k === 'clips' || k === 'ledger')));  // 手机上没有开播、粗剪和记账
+/* 左边是大类，点进去页面顶上有小分类 */
+const HIDE_ON_PHONE = ['live', 'clips', 'ledger'];  // 手机上没有开播、粗剪和记账
+const GROUPS = [
+  ['today', '今日', [['today', '今日'], ['live', '开播']]],
+  ['prep', '准备', [['prep', '话题企划'], ['trends', '热点'], ['topics', '话题库'], ['memos', '小抄']]],
+  ['review', '复盘', [['review', '复盘'], ['clips', '粗剪'], ['calendar', '日历']]],
+  ['viewers', '观众', [['viewers', '观众']]],
+  ['shop', '店铺', [['menu', '菜单'], ['story', '故事'], ['lore', '设定集'], ['persona', '人设档案']]],
+  ['ledger', '记账', [['ledger', '记账']]],
+  ['settings', '设置', [['settings', '设置'], ['prefs', '偏好']]],
+].map(([k, n, subs]) => [k, n, subs.filter(([p]) => !(MOBILE && HIDE_ON_PHONE.includes(p)))]).filter(g => g[2].length);
+const NAV = GROUPS.flatMap(g => g[2]);
+const GROUP_OF = {};
+GROUPS.forEach(g => g[2].forEach(([p]) => GROUP_OF[p] = g[0]));
+S.lastSub = (() => { try { return JSON.parse(localStorage.getItem('yq-lastsub') || '{}'); } catch (e) { return {}; } })();
 
 function renderSide() {
   const h = S.home || {};
   const tr = h.trends || {};
   const newTrend = tr.ready && !tr.seen;
   const trJob = S.jobs.trends && !S.jobs.trends.done;
+  const storyJob = S.jobs.story && !S.jobs.story.done;
+  const newStory = h.story && !h.story_seen;
   $('#side').innerHTML = `
     <div class="brand"><div class="logo">栖</div><div><div class="t1">夜栖</div><div class="t2">little izakaya desk</div></div></div>
-    ${NAV.map(([k, n]) => {
-      let extra = '';
-      if (k === 'trends' && newTrend) extra = '<span class="badge">新</span>';
-      else if (k === 'trends' && trJob) extra = '<span class="tiny dim">搜索中</span>';
-      if (k === 'live' && S.live) extra = '<span class="dot"></span>';
-      if (k === 'story' && S.jobs.story && !S.jobs.story.done) extra = '<span class="tiny dim">写作中</span>';
-      const cls = 'nav' + (S.page === k ? ' on' : '') + (k === 'live' && S.live && S.page !== k ? ' live' : '') +
-        (k === 'trends' && newTrend && S.page !== k ? ' live' : '');
-      return `<button class="${cls}" data-go="${k}">${n === '开播' && S.live ? '直播中' : n}${extra}</button>`;
+    ${GROUPS.map(([k, n, subs]) => {
+      const here = GROUP_OF[S.page] === k;
+      let extra = '', hot = false, label = n;
+      if (k === 'today' && S.live) { extra = '<span class="dot"></span>'; label = '直播中'; hot = S.page !== 'live'; }
+      if (k === 'prep' && newTrend) { extra = '<span class="badge">新</span>'; hot = S.page !== 'trends'; }
+      else if (k === 'prep' && trJob) extra = '<span class="tiny dim">搜索中</span>';
+      if (k === 'shop' && storyJob) extra = '<span class="tiny dim">写作中</span>';
+      else if (k === 'shop' && newStory && S.page !== 'story') extra = '<span class="badge">新</span>';
+      const to = subs.some(x => x[0] === S.lastSub[k]) ? S.lastSub[k] : subs[0][0];
+      return `<button class="nav${here ? ' on' : ''}${hot && !here ? ' live' : ''}" data-go="${here ? S.page : to}">${label}${extra}</button>`;
     }).join('')}
     <div class="foot">华灯初上就开门</div>`;
+}
+
+/* 页面顶上的小分类 */
+function subNav() {
+  const g = GROUPS.find(x => x[0] === GROUP_OF[S.page]);
+  if (!g || g[2].length < 2) return '';
+  const h = S.home || {}, tr = h.trends || {};
+  const mark = p => (p === 'trends' && tr.ready && !tr.seen) || (p === 'story' && h.story && !h.story_seen) ? ' <span class="badge">新</span>'
+    : p === 'live' && S.live ? ' <span class="dot"></span>' : p === 'story' && S.jobs.story && !S.jobs.story.done ? ' <span class="tiny">写作中</span>' : '';
+  return `<div class="subnav">${g[2].map(([p, n]) => `<button class="${p === S.page ? 'on' : ''}" data-go="${p}">${p === 'live' && S.live ? '直播中' : n}${mark(p)}</button>`).join('')}</div>`;
 }
 
 function go(p) { if (location.hash !== '#' + p) location.hash = p; else route(); }
@@ -58,6 +84,8 @@ window.addEventListener('hashchange', route);
 async function route() {
   const [p, arg] = (location.hash.slice(1) || 'today').split('/');
   S.page = NAV.some(n => n[0] === p) ? p : 'today';
+  S.lastSub[GROUP_OF[S.page]] = S.page;
+  try { localStorage.setItem('yq-lastsub', JSON.stringify(S.lastSub)); } catch (e) {}
   S.arg = decodeURIComponent(arg || '');
   renderSide();
   await load(true);
@@ -67,11 +95,11 @@ async function load(scrollTop) {
   const fn = PAGES[S.page];
   try {
     const html = await fn();
-    if (html !== null && html !== undefined) $('#main').innerHTML = html;
+    if (html !== null && html !== undefined) $('#main').innerHTML = subNav() + html;
     if (scrollTop) $('#main').scrollTop = 0;
     AFTER[S.page]?.();
   } catch (e) {
-    $('#main').innerHTML = `<div class="card"><b>出错了</b><div class="small dim">${esc(e.message)}</div></div>`;
+    $('#main').innerHTML = subNav() + `<div class="card"><b>出错了</b><div class="small dim">${esc(e.message)}</div></div>`;
   }
 }
 
@@ -86,6 +114,7 @@ async function poll() {
     S.jobs = d.jobs || {};
     const liveChanged = d.live !== S.live;
     S.live = d.live;
+    if (liveChanged && d.live && !MOBILE && S.page === 'today') { renderSide(); go('live'); return; }  // 开播了就切到直播面板
     if (d.v !== S.v) {
       S.v = d.v;
       S.home = await api('/api/home');
@@ -119,14 +148,13 @@ const PAGES = {}, AFTER = {};
 PAGES.today = async () => {
   const h = S.home = await api('/api/home');
   renderSide();
-  if (!h.story_seen && !S.skipWelcome) { go('story/welcome'); return null; }
   const tr = h.trends, b = h.brief || {};
   const sj = S.jobs.story, tj = S.jobs.trends;
   const storyCard = h.story ? `<div class="card peach" data-go="story" style="cursor:pointer"><div class="tape"></div>
-      <div class="label">今日小故事${h.story.kind ? ' · ' + esc(h.story.kind) : ''}</div>
+      <div class="row" style="justify-content:space-between"><div class="label" style="margin:0">今日小故事${h.story.kind ? ' · ' + esc(h.story.kind) : ''}</div>${h.story_seen ? '' : '<span class="script" style="font-size:22px;color:var(--coral);font-weight:700">new!</span>'}</div>
       <div class="hand" style="font-size:36px;color:#5a4030">${esc(h.story.title)}</div>
       <p style="margin:8px 0 0;line-height:1.9">${esc(h.story.excerpt)}</p><a class="small">读完整篇 →</a></div>`
-    : sj && !sj.done ? jobBox(sj, '老板娘正在想今天的事……')
+    : sj && !sj.done ? jobBox(sj, '老板娘正在写今天的故事……').replace('<div class="joblog">', '<div class="tiny dim" style="margin-top:6px">不用等，先做别的也行。写好了左边「店铺」旁边会亮。</div><div class="joblog">')
     : `<div class="card peach"><div class="tape"></div><div class="label">今日小故事</div>
         <div class="dim">${h.ai_ready ? '今天的故事还没写。' : '在「设置」里填好 DeepSeek 的密钥，就会每天自动写一则。'}</div>
         ${h.ai_ready ? '<button class="btn sm" style="margin-top:10px" data-act="story-new">写一则</button>' : ''}</div>`;
@@ -391,7 +419,7 @@ function lgReset() { LG.editing = null; LG.f = {amt: '', note: '', d: lgYmd(new 
 
 /* ============================== 故事 ============================== */
 PAGES.story = async () => {
-  const welcome = S.arg === 'welcome';
+  const welcome = false;
   const viewId = /^\d+$/.test(S.arg) ? S.arg : '';
   const d = viewId ? await api('/api/story/' + viewId) : await api('/api/story');
   const s = d.story;
@@ -426,20 +454,29 @@ PAGES.story = async () => {
       <div>${esc(l.text)}</div><div class="row" style="margin-top:8px"><button class="chip green" data-act="lore" data-id="${l.id}" data-s="已确认">记下</button>
       <button class="chip" data-act="lore" data-id="${l.id}" data-s="不要">不要</button></div></div>`).join('');
   if (welcome) return `<div style="max-width:1100px;margin:10px auto;display:flex;gap:28px;align-items:flex-start"><div style="flex:1;min-width:0">${main}</div><div class="col" style="width:320px">${side}${lore}</div></div>`;
+  if (s && !viewId && S.home && !S.home.story_seen) {  // 看到了就算看过（不再强制进店前看完）
+    api('/api/story', {action: 'seen'}).then(() => { S.home.story_seen = true; renderSide(); }).catch(() => {});
+  }
   const all = await api('/api/stories');
-  const tabs = [['history', '往期故事'], ['lore', '设定集'], ['persona', '人设档案']];
-  let tab = '';
-  if (S.storyTab === 'history') tab = all.stories.length ? all.stories.map(x => `<div class="list-row ${String(x.id) === viewId ? 'sel' : ''}" data-go="story/${x.id}" style="cursor:pointer;margin-bottom:6px">
+  const tab = all.stories.length ? all.stories.map(x => `<div class="list-row ${String(x.id) === viewId ? 'sel' : ''}" data-go="story/${x.id}" style="cursor:pointer;margin-bottom:6px">
       <span class="small dim" style="width:84px">${esc(x.day)}</span><b style="flex:1">${esc(x.title)}</b><span class="chip">${esc(x.kind)}</span>${x.edited ? '<span class="chip navy">改过</span>' : ''}</div>`).join('') : '<div class="empty">还没有</div>';
-  if (S.storyTab === 'lore') tab = `<div class="small dim" style="margin-bottom:8px">AI 写故事时会遵守这里的设定。故事里出现新设定时，会先问你要不要记下。</div>
-      ${all.lore.map(l => `<div class="list-row" style="margin-bottom:6px"><span style="flex:1">${esc(l.text)}</span><span class="chip ${l.status === '已确认' ? 'green' : ''}">${esc(l.status)}</span>
-        <button class="chip" data-act="lore" data-id="${l.id}" data-s="不要">删掉</button></div>`).join('')}
-      <div class="row" style="margin-top:10px"><input class="input" id="loreIn" placeholder="手动加一条设定，比如“店里的猫叫年糕”"><button class="btn sm" data-act="lore-add">加上</button></div>`;
-  if (S.storyTab === 'persona') tab = `<div class="small dim" style="margin-bottom:8px">AI 每次写故事都会先读这份档案。改完点保存，下一则就会按新的写。</div>
-      <textarea class="input" id="persona" rows="22">${esc(all.persona)}</textarea><div style="margin-top:10px"><button class="btn" data-act="persona-save">保存</button></div>`;
   return `<div class="page-h">${dateHead('', 'Story')}${viewId ? '<button class="btn ghost" data-go="story">回到今天的故事</button>' : ''}</div>
     <div style="display:flex;gap:24px;align-items:flex-start"><div style="flex:1;min-width:0">${main}</div><div class="col" style="width:300px">${side}${lore}</div></div>
-    <div class="card" style="margin-top:22px"><div class="tabs">${tabs.map(([k, n]) => `<span class="chip ${S.storyTab === k ? 'on' : ''}" data-act="story-tab" data-k="${k}">${n}</span>`).join('')}</div>${tab}</div>`;
+    <div class="card" style="margin-top:22px"><div class="label">往期故事</div>${tab}</div>`;
+};
+PAGES.lore = async () => {
+  const all = await api('/api/stories');
+  return `<div class="page-h">${dateHead('', 'Lore')}</div><div class="card" style="max-width:900px">
+    <div class="small dim" style="margin-bottom:8px">AI 写故事时会遵守这里的设定。故事里出现新设定时，会先问你要不要记下。</div>
+    ${all.lore.map(l => `<div class="list-row" style="margin-bottom:6px"><span style="flex:1">${esc(l.text)}</span><span class="chip ${l.status === '已确认' ? 'green' : ''}">${esc(l.status)}</span>
+      <button class="chip" data-act="lore" data-id="${l.id}" data-s="不要">删掉</button></div>`).join('') || '<div class="small dim">还没有</div>'}
+    <div class="row" style="margin-top:10px"><input class="input" id="loreIn" placeholder="手动加一条设定，比如“店里的猫叫年糕”"><button class="btn sm" data-act="lore-add">加上</button></div></div>`;
+};
+PAGES.persona = async () => {
+  const all = await api('/api/stories');
+  return `<div class="page-h">${dateHead('', 'Persona')}</div><div class="card" style="max-width:900px">
+    <div class="small dim" style="margin-bottom:8px">AI 每次写故事都会先读这份档案。改完点保存，下一则就会按新的写。</div>
+    <textarea class="input" id="persona" rows="24">${esc(all.persona)}</textarea><div style="margin-top:10px"><button class="btn" data-act="persona-save">保存</button></div></div>`;
 };
 
 /* ============================== 开播 / 直播面板 ============================== */
@@ -695,9 +732,10 @@ AFTER.viewers = () => {
 /* ============================== 菜单 ============================== */
 PAGES.menu = async () => {
   const m = S.data.menu = await api('/api/menu');
-  const tabs = [...m.tiers.map(t => t.name), '盲盒', '存罐', '台词', '话题库', '档位', '下架区'];
+  const topicsOnly = S.page === 'topics';
+  const tabs = [...m.tiers.map(t => t.name), '盲盒', '存罐', '台词', '档位', '下架区'];
   if (!tabs.includes(S.menuTab)) S.menuTab = tabs[0];
-  const t = S.menuTab;
+  const t = topicsOnly ? '话题库' : S.menuTab;
   let body = '';
   const items = m.items.filter(x => (t === '下架区' ? x.status === '下架' : x.tier === t && x.status !== '下架'));
   if (m.tiers.some(x => x.name === t) || t === '下架区') {
@@ -738,15 +776,16 @@ PAGES.menu = async () => {
       <div id="tierRows">${m.tiers.map(x => tierRow(x)).join('')}</div>
       <div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="tier-add">＋ 加一档</button><button class="btn sm" data-act="tiers-save">保存档位</button></div>`;
   }
-  return `<div class="page-h"><div class="row" style="align-items:baseline;gap:14px"><div class="big-title">Menu</div><span class="sub">菜单.xlsx · 这里改和用 Excel 改都可以</span></div><button class="btn ghost" data-act="open" data-p="菜单.xlsx">用 Excel 打开</button></div>
+  return `<div class="page-h"><div class="row" style="align-items:baseline;gap:14px"><div class="big-title">${topicsOnly ? 'Topics' : 'Menu'}</div><span class="sub">${topicsOnly ? '直播时点「换一个」从这里随机挑。' : ''}菜单.xlsx · 这里改和用 Excel 改都可以</span></div><button class="btn ghost" data-act="open" data-p="菜单.xlsx">用 Excel 打开</button></div>
     ${m.warnings.length ? `<div class="card rose small" style="margin-bottom:12px">${m.warnings.map(esc).join('<br>')}</div>` : ''}
-    <div class="tabs">${tabs.map(x => `<span class="chip ${x === t ? 'on' : ''}" data-act="m-tab" data-k="${esc(x)}">${esc(x)}</span>`).join('')}</div>
-    <div style="display:flex;gap:22px;align-items:flex-start"><div class="card" style="flex:1;min-width:0">${body}</div>
+    ${topicsOnly ? '' : `<div class="tabs">${tabs.map(x => `<span class="chip ${x === t ? 'on' : ''}" data-act="m-tab" data-k="${esc(x)}">${esc(x)}</span>`).join('')}</div>`}
+    ${topicsOnly ? `<div class="card" style="max-width:980px">${body}</div>` : ''}<div style="display:${topicsOnly ? 'none' : 'flex'};gap:22px;align-items:flex-start"><div class="card" style="flex:1;min-width:0">${topicsOnly ? '' : body}</div>
     <div class="col sticky-side" style="width:300px;flex:none"><div class="card sky"><div class="label" style="color:#7d8aa3">试一下</div>
       <div class="row"><span>¥</span><input class="input" id="tryAmt" value="${esc(S.tryAmt || '66')}"><button class="btn sm" data-act="try" data-k="gift">模拟送礼</button></div>
       <div class="row wrap" style="margin-top:8px">${[['blind1', '盲盒×1'], ['blind5', '盲盒×5'], ['guard', '上舰'], ['renew', '续舰'], ['visit', '存罐客回店']].map(([k, n]) => `<button class="chip navy" data-act="try" data-k="${k}">${n}</button>`).join('')}</div>
       <div id="tryOut" style="margin-top:10px">${S.tryOut || ''}</div></div></div></div>`;
 };
+PAGES.topics = () => PAGES.menu();
 const blindRow = b => `<div class="row blind-row" style="margin-bottom:6px"><input class="input" data-f="name" value="${esc(b.name)}" placeholder="名称" style="width:150px"><input class="input" data-f="recipe" value="${esc(b.recipe)}" placeholder="配方"><input class="input" data-f="say" value="${esc(b.say)}" placeholder="老板娘的说法">
   <select class="input" data-f="kind" style="width:84px"><option ${b.kind !== '难喝' ? 'selected' : ''}>好喝</option><option ${b.kind === '难喝' ? 'selected' : ''}>难喝</option></select><button class="chip" data-act="row-del">删</button></div>`;
 const tierRow = x => `<div class="row tier-row" style="margin-bottom:6px"><input class="input" data-f="name" value="${esc(x.name)}" style="width:130px"><input class="input" data-f="min" value="${esc(x.min)}" style="width:80px"><input class="input" data-f="combo" value="${esc(x.combo)}"><button class="chip" data-act="row-del">删</button></div>`;
