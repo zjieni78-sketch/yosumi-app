@@ -547,6 +547,7 @@ function apCheck(h) {
     <div class="kv"><span>今晚聊什么</span>${(h.plans || []).length ? `<span>${esc(h.plans.map(p => p.title).join('、'))}</span>` : '<a data-go="prep">还没定</a>'}</div>
     <div class="kv"><span>话题库</span><span>${(h.topics_left || {}).left ?? '—'} 个没聊过</span></div>
     <div class="kv"><span>今日故事</span>${h.story ? (h.story_seen ? '<span style="color:var(--green)">看过了</span>' : '<a data-go="story">写好了，还没看</a>') : '<span class="dim">还没有</span>'}</div>
+    ${AP.guards && AP.guards.soon ? `<div class="kv"><span>舰长快到期</span><a data-go="guards" style="color:var(--coral-d)">${AP.guards.current.filter(x => x.left <= 7).map(x => esc(x.call) + (x.left ? `（${x.left}天）` : '（今天）')).join('、')}</a></div>` : ''}
     ${(h.unthanked || []).length ? `<div class="kv"><span>上次没谢到的</span><a data-go="today" style="color:var(--coral-d)">${h.unthanked.length} 位</a></div>` : ''}</div>`;
 }
 
@@ -593,10 +594,12 @@ function lvHead(d) {
 PAGES.live = async () => {
   const d = await api('/api/live');
   if (!d.live) {
-    const [h] = await Promise.all([S.home ? Promise.resolve(S.home) : api('/api/home'), apLoad()]);
+    const [h, gd] = await Promise.all([S.home ? Promise.resolve(S.home) : api('/api/home'), api('/api/x/guards').catch(() => null), apLoad()]);
+    AP.guards = gd;
     return `<div class="page-h">${dateHead('选好这次要开的软件，点「开店」就一起打开，同时连上B站直播间、打开悬浮面板', 'Open')}</div>
       ${apHero()}
-      <div style="display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;margin-top:22px;align-items:start">${apPanel()}${apCheck(h)}</div>`;
+      <div style="display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;margin-top:22px;align-items:start">${apPanel()}<div class="col">${apCheck(h)}<div id="ovBox"></div></div></div>
+      <div id="ovUrls" style="margin-top:22px"></div>`;
   }
   LV.sigCards = LV.sigSide = '';
   return `<div class="page-h" id="lvHead">${lvHead(d)}</div>
@@ -605,11 +608,12 @@ PAGES.live = async () => {
       <div class="card feedcard"><div class="row" style="justify-content:space-between"><div class="label" style="margin:0">弹幕</div><span class="tiny dim">点名字可以看这个人</span></div>
         <div id="lvFeed" class="feed"><div class="sp"></div></div><button class="newbtn" id="lvNew" data-act="lv-bottom">↓ 新弹幕</button></div>
       <div class="card" id="lvCards">${lvCards(d)}</div>
-      <div class="col" id="lvSide">${lvSide(d)}</div>
+      <div class="col"><div class="col" id="lvSide">${lvSide(d)}</div><div id="ovBox"></div></div>
     </div>
     <div id="lvDrawer" class="drawer"></div>`;
 };
 AFTER.live = () => {
+  ovMount();
   if (!$('#lvFeed')) return;
   LV.sid = 0; LV.after = 0; LV.unseen = 0;
   const f = $('#lvFeed');
@@ -1324,3 +1328,74 @@ document.addEventListener('keydown', e => {
   try { S.home = await api('/api/home'); const v = await api('/api/version'); S.v = v.v; S.live = v.live; S.jobs = v.jobs || {}; } catch (e) {}
   route();
 })();
+
+/* ============================== 直播间展示图片 / 本场榜（OBS 浏览器源） ============================== */
+const OV = {};
+async function ovUpload(files) {
+  const imgs = [...files].filter(f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name));
+  if (!imgs.length) return toast('拖进来的不是图片', true);
+  const fd = new FormData(); fd.append('file', imgs[0], imgs[0].name || '粘贴的图片.png');
+  try {
+    const j = await (await fetch('/api/ov/upload', {method: 'POST', body: fd})).json();
+    if (!j.ok) throw new Error(j.error);
+    toast('已经显示在直播画面上'); ovMount();
+  } catch (e) { toast('没显示成功：' + e.message, true); }
+}
+async function ovMount() {
+  const box = $('#ovBox'); if (!box) return;
+  let d;
+  try { d = await api('/api/ov/list'); } catch (e) { return; }
+  OV.d = d;
+  const c = d.show_cfg, s = d.show, rc = d.rank_cfg;
+  const posBtns = (cur, key, list) => list.map(([k, n]) => `<span class="chip ${cur === k ? 'on' : ''}" data-act="ov-cfg" data-k="${key}" data-v="${k}" style="cursor:pointer">${n}</span>`).join('');
+  box.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><div class="label" style="margin:0">直播间展示图片</div>
+      ${s.visible ? '<button class="btn sm coral" data-act="ov-hide">收起</button>' : '<span class="tiny dim">现在没在展示</span>'}</div>
+    <label class="drop" id="ovDrop" style="display:block;cursor:pointer;margin-top:10px">把图片拖到这里（微信里的图也行），或者复制图片后在这页按 Ctrl+V<input type="file" accept="image/*" id="ovFile" style="display:none"></label>
+    ${d.files.length ? `<div class="tplstrip">${d.files.slice(0, 12).map(f => `<div class="tplthumb ${s.visible && s.name === f ? 'on' : ''}" data-act="ov-show" data-name="${esc(f)}" title="点一下再展示">
+      <img src="/api/ov/img?name=${encodeURIComponent(f)}" loading="lazy"><button class="tpldel" data-act="ov-del" data-name="${esc(f)}" title="删掉">✕</button></div>`).join('')}</div>` : ''}
+    <div class="row wrap" style="gap:6px;margin-top:12px"><span class="small dim">位置</span>${posBtns(c.pos, 'pos', [['lt', '左上'], ['rt', '右上'], ['lb', '左下'], ['rb', '右下'], ['c', '中间']])}</div>
+    <div class="row wrap" style="gap:10px;margin-top:8px"><span class="small dim">大小</span><input type="range" min="12" max="70" value="${c.size}" data-ovsize style="width:130px"><span class="small" id="ovSizeV">${c.size}%</span>
+      <label class="small row" style="gap:4px"><input type="checkbox" data-ovframe ${c.frame ? 'checked' : ''}>白边相框</label>
+      <select class="input" data-ovauto style="width:auto;padding:3px 8px">${[[0, '不自动收起'], [10, '10 秒后收起'], [20, '20 秒后收起'], [30, '30 秒后收起'], [60, '1 分钟后收起']].map(([v, n]) => `<option value="${v}" ${+c.auto === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>`;
+  const dz = $('#ovDrop');
+  ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('on'); }));
+  dz.addEventListener('dragleave', () => dz.classList.remove('on'));
+  dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('on'); ovUpload(e.dataTransfer.files); });
+  $('#ovFile').addEventListener('change', e => ovUpload(e.target.files));
+  const urls = $('#ovUrls');
+  if (urls) {
+    const base = `http://127.0.0.1:${d.port}`;
+    urls.innerHTML = `<div class="card"><div class="label">OBS 浏览器源</div>
+      <div class="small dim" style="margin-bottom:10px">在 OBS 的「来源」里点 ＋ → 浏览器，把下面的地址贴进「URL」，宽度 1920、高度 1080，其他不用改。背景是透明的，助手开着就会显示。</div>
+      <div class="kv"><span>直播间展示图片</span><span class="row"><code class="small">${base}/overlay/show</code><button class="btn sm ghost" data-act="copy" data-text="${base}/overlay/show">复制</button></span></div>
+      <div class="kv"><span>本场榜（这一场谁送得最多）</span><span class="row"><code class="small">${base}/overlay/rank</code><button class="btn sm ghost" data-act="copy" data-text="${base}/overlay/rank">复制</button></span></div>
+      <div class="row wrap" style="gap:8px;margin-top:10px"><span class="small dim">本场榜：</span><input class="input" data-rk="title" value="${esc(rc.title)}" style="width:120px" placeholder="标题">
+        <select class="input" data-rk="n" style="width:auto">${[3, 5, 8, 10].map(n => `<option value="${n}" ${+rc.n === n ? 'selected' : ''}>前 ${n} 名</option>`).join('')}</select>
+        <label class="small row" style="gap:4px"><input type="checkbox" data-rk="money" ${rc.money ? 'checked' : ''}>显示金额</label>
+        ${posBtns(rc.theme, 'r_theme', [['dark', '深色'], ['light', '浅色']])}${posBtns(rc.pos, 'r_pos', [['lt', '左上'], ['rt', '右上'], ['lb', '左下'], ['rb', '右下']])}</div>
+      <div class="tiny dim" style="margin-top:6px">还没人送礼的时候本场榜不显示。测试模式送的测试礼物也会上榜，方便你在 OBS 里看效果。</div></div>`;
+  }
+}
+const ovSet = (kind, cfg) => api('/api/ov', {act: kind, cfg}).then(ovMount).catch(() => {});
+Object.assign(H, {
+  'ov-hide': async () => { await api('/api/ov', {act: 'hide'}); ovMount(); },
+  'ov-show': async (el, e) => { if (e && e.target.closest('.tpldel')) return; await api('/api/ov', {act: 'show', name: el.dataset.name}); toast('已经显示在直播画面上'); ovMount(); },
+  'ov-del': async el => { await api('/api/ov', {act: 'delete', name: el.dataset.name}); ovMount(); },
+  'ov-cfg': el => {
+    const k = el.dataset.k, v = el.dataset.v;
+    if (k.startsWith('r_')) ovSet('rank_cfg', {[k.slice(2)]: v}); else ovSet('show_cfg', {[k]: v});
+  },
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.ovsize !== undefined) ovSet('show_cfg', {size: +t.value});
+  if (t.dataset.ovframe !== undefined) ovSet('show_cfg', {frame: t.checked});
+  if (t.dataset.ovauto !== undefined) ovSet('show_cfg', {auto: +t.value});
+  if (t.dataset.rk) ovSet('rank_cfg', {[t.dataset.rk]: t.type === 'checkbox' ? t.checked : t.dataset.rk === 'n' ? +t.value : t.value});
+});
+document.addEventListener('input', e => { if (e.target.dataset.ovsize !== undefined && $('#ovSizeV')) $('#ovSizeV').textContent = e.target.value + '%'; });
+document.addEventListener('paste', e => {  // 开播页：复制了图片，按 Ctrl+V 就展示
+  if (S.page !== 'live' || !$('#ovBox')) return;
+  const files = [...(e.clipboardData?.files || [])];
+  if (files.length) { e.preventDefault(); ovUpload(files); }
+});
