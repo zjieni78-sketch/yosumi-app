@@ -74,9 +74,9 @@ function subNav() {
   const g = GROUPS.find(x => x[0] === GROUP_OF[S.page]);
   if (!g || g[2].length < 2) return '';
   const h = S.home || {}, tr = h.trends || {};
-  const mark = p => (p === 'trends' && tr.ready && !tr.seen) || (p === 'story' && h.story && !h.story_seen) ? ' <span class="badge">新</span>'
-    : p === 'live' && S.live ? ' <span class="dot"></span>' : p === 'story' && S.jobs.story && !S.jobs.story.done ? ' <span class="tiny">写作中</span>' : '';
-  return `<div class="subnav">${g[2].map(([p, n]) => `<button class="${p === S.page ? 'on' : ''}" data-go="${p}">${p === 'live' && S.live ? '直播中' : n}${mark(p)}</button>`).join('')}</div>`;
+  const mark = p => (p === 'trends' && tr.ready && !tr.seen) || (p === 'story' && h.story && !h.story_seen) ? '<span class="dot"></span>'
+    : p === 'live' && S.live ? '<span class="dot"></span>' : p === 'story' && S.jobs.story && !S.jobs.story.done ? '<span class="wip">写作中</span>' : '';
+  return `<nav class="subnav">${g[2].map(([p, n]) => `<a class="${p === S.page ? 'on' : ''}" data-go="${p}" href="#${p}">${p === 'live' && S.live ? '直播中' : n}${mark(p)}</a>`).join('')}</nav>`;
 }
 
 function go(p) { if (location.hash !== '#' + p) location.hash = p; else route(); }
@@ -95,7 +95,11 @@ async function load(scrollTop) {
   const fn = PAGES[S.page];
   try {
     const html = await fn();
-    if (html !== null && html !== undefined) $('#main').innerHTML = subNav() + html;
+    if (html !== null && html !== undefined) {
+      $('#main').innerHTML = html;
+      const sn = subNav(), head = $('#main > .page-h');  // 小分类放在大标题下面
+      if (sn) head ? head.insertAdjacentHTML('afterend', sn) : $('#main').insertAdjacentHTML('afterbegin', sn);
+    }
     if (scrollTop) $('#main').scrollTop = 0;
     AFTER[S.page]?.();
   } catch (e) {

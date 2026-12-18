@@ -159,13 +159,13 @@ body.mobile .daycell .mk{font-size:8px;width:11px;height:11px;line-height:11px}
 body.mobile .daycell .row[style*="gap:3px"]{gap:1px!important;flex-wrap:wrap}
 body.mobile .sticky-side{display:none}  /* 「试一下」只在电脑上用 */
 
-/* 页面顶上的小分类 */
-.subnav{display:flex;gap:4px;flex-wrap:wrap;margin:-8px 0 16px;padding:4px;background:rgba(241,235,224,.75);border-radius:14px;width:fit-content;max-width:100%}
-.subnav button{border:none;background:transparent;border-radius:10px;padding:6px 16px;font-size:15px;color:var(--sub);display:flex;align-items:center;gap:6px}
-.subnav button:hover{background:rgba(255,255,255,.6)}
-.subnav button.on{background:#fff;color:var(--navy);font-weight:600;box-shadow:0 1px 4px rgba(120,90,50,.12)}
-.subnav .badge{font-size:11px;color:#fff;background:var(--coral);border-radius:9px;padding:0 7px;font-weight:600}
-.subnav .dot{width:8px;height:8px;border-radius:50%;background:var(--coral);display:inline-block}
-body.mobile .subnav{flex-wrap:nowrap;overflow-x:auto;width:auto;margin:0 0 12px}
-body.mobile .subnav button{flex:none;padding:6px 12px;font-size:14px}
-
+/* 页面顶上的小分类：只有字，选中的画一道荧光笔 */
+.subnav{display:flex;gap:30px;align-items:baseline;flex-wrap:wrap;margin:-4px 0 20px;padding:0 2px 10px;border-bottom:1px dashed var(--line)}
+.subnav a{font-size:19px;color:var(--dim);text-decoration:none;cursor:pointer;padding:0 3px;display:inline-flex;align-items:center;gap:4px;transition:color .15s}
+.subnav a:hover{color:var(--navy)}
+.subnav a.on{font-size:20px;color:var(--navy);font-weight:600;background:linear-gradient(transparent 58%,rgba(169,193,227,.6) 58%)}
+.subnav .dot{width:7px;height:7px;border-radius:50%;background:var(--coral);display:inline-block;margin-left:2px;align-self:flex-start;margin-top:6px}
+.subnav .wip{font-size:12px;color:var(--dim);font-weight:400}
+body.mobile .subnav{gap:22px;flex-wrap:nowrap;overflow-x:auto;margin:0 0 14px;padding-bottom:8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+body.mobile .subnav a{font-size:17px;flex:none}
+body.mobile .subnav a.on{font-size:18px}
