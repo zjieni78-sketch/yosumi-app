@@ -131,7 +131,7 @@ async function poll() {
   } catch (e) {}
 }
 setInterval(poll, 1500);
-setInterval(() => { if (S.page === 'live' && S.live && !busy()) load(false); }, 1000);
+setInterval(() => { if (S.page === 'live' && S.live && !$('#modal').innerHTML) liveTick(); }, 1000);
 
 function jobBox(j, title) {
   if (!j) return '';
@@ -484,53 +484,216 @@ PAGES.persona = async () => {
 };
 
 /* ============================== 开播 / 直播面板 ============================== */
-PAGES.live = async () => {
-  const d = await api('/api/live');
-  if (!d.live) {
-    const h = S.home || await api('/api/home');
-    return `<div class="page-h">${dateHead('点「开店」会打开 OBS 和 VTube Studio，连上B站直播间，同时打开悬浮面板', 'Open')}</div>
-      <div class="grid2"><div class="card sky" style="padding:30px"><div style="font-size:30px;font-weight:700;color:var(--navy);letter-spacing:.1em">准备开店</div>
-        <div class="sub" style="margin-top:6px">点「开店」：OBS 和 VTube Studio 没开的话会自动打开（开着就跳过），同时连上B站直播间。下播时回到这里点「下播」，会自动做小复盘。</div>
-        <div class="row" style="margin-top:22px"><button class="btn big" data-act="live-start">开店</button><button class="btn ghost" data-act="live-test">测试模式</button></div>
-        <div class="small dim" style="margin-top:10px">测试模式不连B站，可以模拟送礼、上舰、冷场，检查菜单和悬浮面板。</div></div>
-      <div class="col"><div class="card"><div class="label">开店前检查</div>
-        <div class="kv"><span>B站开放平台</span>${h.bili_ready ? '<span style="color:var(--green)">已设置</span>' : '<a data-go="settings">去设置</a>'}</div>
-        <div class="kv"><span>DeepSeek 密钥</span>${h.ai_ready ? '<span style="color:var(--green)">已设置</span>' : '<a data-go="settings">去设置（不填也能直播）</a>'}</div>
-        <div class="kv"><span>菜单</span>${h.warnings.length ? `<span style="color:var(--coral-d)">${h.warnings.length} 个问题</span>` : '<span style="color:var(--green)">正常</span>'}</div>
-        <div class="kv"><span>话题库</span><span>${h.topics_left.left} 个没聊过</span></div>
-        <div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="apps-open">现在只打开 OBS 和 VTS</button></div></div></div></div>`;
+/* ============================== 开播 ============================== */
+// 开店前：选这次要开的软件（可以存成组合），点「开店」一起打开。开店后：弹幕 | 重点互动 | 话题和提醒，点名字看这个人
+const AP = {conf: null, sel: null, combo: '', inited: false};
+const apStateCls = t => /已打开|已经开着/.test(t || '') ? 'green' : /没|找不到|失败/.test(t || '') ? 'coral' : '';
+function apComboOf(id) { return (AP.conf?.combos || []).find(c => c.id === id); }
+function apDirty() { const c = apComboOf(AP.combo); return !c || c.apps.slice().sort().join() !== [...AP.sel].sort().join(); }
+async function apLoad() {
+  AP.conf = await api('/api/apps');
+  if (!AP.inited) {
+    AP.inited = true;
+    const def = apComboOf(AP.conf.default_combo);
+    if (def) { AP.combo = def.id; AP.sel = new Set(def.apps); }
+    else { AP.combo = AP.conf.combo || ''; AP.sel = new Set(AP.conf.checked || []); }
   }
+  AP.sel = new Set([...AP.sel].filter(i => AP.conf.apps.some(a => a.id === i)));
+}
+const apSave = () => api('/api/apps', {act: 'check', ids: [...AP.sel], combo: AP.combo}).catch(() => {});
+
+function apPanel() {
+  const c = AP.conf;
+  const rows = c.groups.map(g => {
+    const list = c.apps.filter(a => a.group === g);
+    if (!list.length) return '';
+    return `<div class="tiny dim" style="margin:12px 0 4px">${esc(g)}</div>` + list.map(a => {
+      const on = AP.sel.has(a.id), ls = c.launch_state?.[a.id];
+      return `<div class="aprow ${on ? 'on' : ''}">
+        <label class="row" style="flex:1;min-width:0;cursor:pointer;gap:10px"><input type="checkbox" data-act="ap-check" data-id="${a.id}" ${on ? 'checked' : ''}>
+          <span style="min-width:0"><b style="font-weight:600">${esc(a.name)}</b><div class="tiny dim" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(a.shown_path || '没找到程序，点「改」选一下')}</div></span></label>
+        ${ls ? `<span class="chip ${apStateCls(ls)}">${esc(ls)}</span>` : a.running ? '<span class="chip green">● 运行中</span>' : a.found ? '<span class="tiny dim">没开</span>' : '<span class="chip coral">找不到</span>'}
+        <button class="btn sm plain" data-act="ap-edit" data-id="${a.id}">改</button>
+        ${a.builtin ? '' : `<button class="btn sm plain" data-act="ap-del" data-id="${a.id}" title="连点两下删除">✕</button>`}</div>`;
+    }).join('');
+  }).join('');
+  return `<div class="card"><div class="row" style="justify-content:space-between"><div class="label" style="margin:0">这次要开的软件</div>
+      <button class="btn sm ghost" data-act="ap-add">＋ 添加软件</button></div>
+    <div class="tiny dim" style="margin-top:4px">开店时按「虚拟形象 → 画面特效 → 声音 → 直播推流」的顺序一个一个打开，已经开着的跳过。</div>
+    ${rows}</div>`;
+}
+function apHero() {
+  const c = AP.conf, cur = apComboOf(AP.combo);
+  const names = c.apps.filter(a => AP.sel.has(a.id)).map(a => a.name);
+  return `<div class="card sky" style="padding:22px 26px">
+    <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1;min-width:280px"><div class="tiny dim">这次用哪个组合</div>
+        <div class="row wrap" style="gap:8px;margin-top:8px">${c.combos.map(x => `<span class="chip ${x.id === AP.combo ? 'navy on' : ''}" data-act="ap-combo" data-id="${x.id}" style="cursor:pointer;font-size:14px;padding:4px 14px">${x.id === c.default_combo ? '★ ' : ''}${esc(x.name)}</span>`).join('')}
+          <span class="chip" data-act="ap-combo-new" style="cursor:pointer;border-style:dashed;font-size:14px;padding:4px 14px">＋ 新组合</span>
+          ${c.combos.length ? '<a class="small" data-act="ap-combo-manage" style="margin-left:4px">管理</a>' : ''}</div>
+        <div class="small" style="margin-top:10px">${names.length ? `会打开：${names.map(esc).join('、')}（${names.length} 个）` : '<span class="dim">一个软件都没勾：开店时只连B站，不打开软件</span>'}</div>
+        ${cur && apDirty() ? `<div class="row small" style="margin-top:6px;gap:8px"><span class="dim">和「${esc(cur.name)}」不一样了：</span><a data-act="ap-combo-update">更新这个组合</a><a data-act="ap-combo-new">存成新组合</a></div>`
+          : !cur && names.length && c.combos.length ? '<div class="small" style="margin-top:6px"><a data-act="ap-combo-new">把这次的勾选存成组合</a></div>' : ''}</div>
+      <div class="col" style="gap:8px;align-items:flex-end">
+        <button class="btn big" data-act="live-start">开 店</button>
+        <div class="row"><button class="btn sm ghost" data-act="apps-open">只开软件，先不开播</button><button class="btn sm ghost" data-act="live-test">测试模式</button></div></div></div></div>`;
+}
+function apCheck(h) {
+  const tr = h.trends || {};
+  return `<div class="card"><div class="label">开店前看一眼</div>
+    <div class="kv"><span>B站开放平台</span>${h.bili_ready ? '<span style="color:var(--green)">已设置</span>' : '<a data-go="settings">去设置</a>'}</div>
+    <div class="kv"><span>DeepSeek 密钥</span>${h.ai_ready ? '<span style="color:var(--green)">已设置</span>' : '<a data-go="settings">去设置（不填也能直播）</a>'}</div>
+    <div class="kv"><span>菜单</span>${(h.warnings || []).length ? `<a data-go="menu" style="color:var(--coral-d)">${h.warnings.length} 个问题</a>` : '<span style="color:var(--green)">正常</span>'}</div>
+    <div class="kv"><span>今晚聊什么</span>${(h.plans || []).length ? `<span>${esc(h.plans.map(p => p.title).join('、'))}</span>` : '<a data-go="prep">还没定</a>'}</div>
+    <div class="kv"><span>话题库</span><span>${(h.topics_left || {}).left ?? '—'} 个没聊过</span></div>
+    <div class="kv"><span>今日故事</span>${h.story ? (h.story_seen ? '<span style="color:var(--green)">看过了</span>' : '<a data-go="story">写好了，还没看</a>') : '<span class="dim">还没有</span>'}</div>
+    ${(h.unthanked || []).length ? `<div class="kv"><span>上次没谢到的</span><a data-go="today" style="color:var(--coral-d)">${h.unthanked.length} 位</a></div>` : ''}</div>`;
+}
+
+let LV = {sid: 0, after: 0, sigCards: '', sigSide: '', drawer: null, userScrollAt: 0, unseen: 0};
+const lvCardHtml = c => `<div class="gcard ${c.done ? 'done' : ''} k-${/SC/.test(c.scene) ? 'sc' : /舰|存罐/.test(c.scene) ? 'gd' : 'gf'}">
+    <div class="row" style="justify-content:space-between"><div><b class="who" data-act="who" data-oid="${esc(c.open_id)}">${esc(c.call)}</b>${c.call !== c.name ? `<span class="sumi">（${esc(c.name)}）</span>` : ''}
+      ${c.age ? `<span class="tiny dim">${esc(c.age)}</span>` : ''}${c.test ? '<span class="chip" style="font-size:10px;padding:0 6px;margin-left:4px">测试</span>' : ''}</div>
+      <span class="small dim">${esc(c.time)} · ${esc(c.label)}${c.yuan ? ' · ¥' + c.yuan : ''}${c.combo ? ' · 连击中' : ''}</span></div>
+    ${c.message ? `<div class="small" style="margin-top:4px">“${esc(c.message)}”</div>` : ''}
+    ${c.done ? '' : c.options.map((o, i) => `<button class="opt ${c.sel === i ? 'sel' : ''}" data-act="thank" data-card="${c.id}" data-idx="${i}">
+      ${esc(o.label)}${o.jp ? `<span class="sumi">${esc(o.jp)}</span>` : ''}${o.say ? `<div class="tiny dim">${esc(o.say)}</div>` : ''}${o.recipe ? `<div class="tiny dim">${esc(o.recipe)}</div>` : ''}</button>`).join('')}
+    ${c.done ? '' : `<div class="line" data-act="copy" data-text="${esc((c.options[c.sel ?? 0] || {}).line)}">${esc((c.options[c.sel ?? 0] || {}).line)}</div>`}
+    <div class="row" style="margin-top:6px;justify-content:flex-end">${c.done ? `<span class="small" style="color:var(--green)">済 · ${esc((c.options[c.sel] || {}).label || '已感谢')}</span><button class="chip" data-act="unthank" data-card="${c.id}">撤销</button>`
+      : `<button class="chip" data-act="reroll" data-card="${c.id}">换一批</button>`}</div></div>`;
+function lvCards(d) {
   const cards = d.cards || [];
-  const pending = cards.filter(c => !c.done).length;
-  const dur = Math.floor((Date.now() / 1000 - d.start) / 60);
-  const cardHtml = c => `<div class="gcard ${c.done ? 'done' : ''}">
-      <div class="row" style="justify-content:space-between"><div><b>${esc(c.call)}</b>${c.call !== c.name ? `<span class="sumi">（${esc(c.name)}）</span>` : ''}
-        ${c.age ? `<span class="tiny dim">${esc(c.age)}</span>` : ''}${c.test ? '<span class="chip" style="font-size:10px;padding:0 6px;margin-left:4px">测试</span>' : ''}</div>
-        <span class="small dim">${esc(c.time)} · ${esc(c.label)}${c.yuan ? ' · ¥' + c.yuan : ''}${c.combo ? ' · 连击中' : ''}</span></div>
-      ${c.message ? `<div class="small" style="margin-top:4px">“${esc(c.message)}”</div>` : ''}
-      ${c.options.map((o, i) => `<button class="opt ${c.sel === i ? 'sel' : ''}" data-act="thank" data-card="${c.id}" data-idx="${i}" ${c.done ? 'disabled' : ''}>
-        ${esc(o.label)}${o.jp ? `<span class="sumi">${esc(o.jp)}</span>` : ''}${o.say ? `<div class="tiny dim">${esc(o.say)}</div>` : ''}${o.recipe ? `<div class="tiny dim">${esc(o.recipe)}</div>` : ''}</button>`).join('')}
-      <div class="line" data-act="copy" data-text="${esc((c.options[c.sel ?? 0] || {}).line)}">${esc((c.options[c.sel ?? 0] || {}).line)}</div>
-      <div class="row" style="margin-top:6px;justify-content:flex-end">${c.done ? `<span class="small" style="color:var(--green)">済 · 已感谢</span><button class="chip" data-act="unthank" data-card="${c.id}">撤销</button>`
-        : `<button class="chip" data-act="reroll" data-card="${c.id}">换一批</button>`}</div></div>`;
+  const open = cards.filter(c => !c.done), done = cards.filter(c => c.done);
+  return `<div class="label">重点互动 · 礼物、醒目留言、上舰（点一个感谢 = 谢过了）</div>
+    <div class="col" style="gap:10px">${open.map(lvCardHtml).join('') || '<div class="empty">现在没有要谢的</div>'}</div>
+    ${done.length ? `<details style="margin-top:12px"><summary class="small dim" style="cursor:pointer">已经谢过的 ${done.length} 个</summary><div class="col" style="gap:8px;margin-top:8px">${done.map(lvCardHtml).join('')}</div></details>` : ''}`;
+}
+function lvSide(d) {
   const rem = (d.reminders || []).map(r => `<div class="list-row" style="flex-direction:column;align-items:stretch;margin-bottom:6px">
-      <div class="row"><span class="tiny dim">${esc(r.time)}</span><span style="flex:1">${esc(r.text)}</span></div>
+      <div class="row"><span class="tiny dim">${esc(r.time)}</span><span style="flex:1">${r.open_id ? `<b class="who" data-act="who" data-oid="${esc(r.open_id)}">${esc(r.name)}</b> ` : ''}${esc(r.text)}</span></div>
       ${r.hint ? `<div class="tiny dim">${esc(r.hint)}</div>` : ''}${(r.features || []).length ? `<div class="tiny dim">${r.features.map(esc).join(' · ')}</div>` : ''}
       ${(r.asks || []).map(a => `<div class="row small" style="color:var(--navy)">下次问：${esc(a.text)}${a.id ? `<button class="chip green" data-act="ask-done" data-id="${a.id}">问过了</button>` : ''}</div>`).join('')}</div>`).join('') || '<div class="small dim">还没有提醒</div>';
   const testPanel = d.test ? `<div class="card mint"><div class="label" style="color:#6f8a66">测试（不会记进观众档案）</div>
-      <div class="row"><input class="input" id="tName" value="${esc(S.tName || '阿猫')}" style="width:110px"><span>¥</span><input class="input" id="tAmt" value="${esc(S.tAmt || '30')}" style="width:80px"><button class="btn sm" data-act="t" data-t="gift">送礼</button></div>
+      <div class="row"><input class="input" id="tName" value="${esc(S.tName || '阿猫')}" style="width:100px"><span>¥</span><input class="input" id="tAmt" value="${esc(S.tAmt || '30')}" style="width:70px"><button class="btn sm" data-act="t" data-t="gift">送礼</button></div>
       <div class="row wrap" style="margin-top:8px">${[['free', '免费礼物'], ['blind1', '盲盒×1'], ['blind5', '盲盒×5'], ['sc', 'SC'], ['g3', '上舰·舰长'], ['g2', '上舰·提督'], ['g1', '上舰·总督'], ['visit', '存罐客回店'], ['enter', '老客进店'], ['cold', '冷场']].map(([k, n]) => `<button class="chip navy" data-act="t" data-t="${k}">${n}</button>`).join('')}</div>
       <div class="row" style="margin-top:8px"><input class="input" id="tDm" placeholder="发一条弹幕（比如：我初二）"><button class="btn sm ghost" data-act="t" data-t="danmaku">发送</button></div></div>` : '';
-  return `<div class="page-h"><div><div class="script" style="font-size:20px;color:var(--dim)">${d.test ? 'test mode' : 'open'} · ${esc(d.start_txt)} 开店 · 已经 ${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, '0')}</div>
+  return `<div class="card sky"><div class="label" style="color:#7d8aa3">话题</div><div class="h2" style="font-size:19px">${esc(d.topic || '话题库空了')}</div>
+      <div class="row" style="margin-top:8px">${d.topic ? ((d.topics_used || []).includes(d.topic) ? '<span class="chip green">✓ 正在聊</span>' : `<button class="btn sm" data-act="topic-use" data-t="${esc(d.topic)}">就聊这个</button>`) : ''}<button class="btn sm ghost" data-act="topic-next">换一个</button></div>
+      ${(d.topics_used || []).length ? `<div class="small dim" style="margin-top:8px">今天聊过：${d.topics_used.map(t => `${esc(t)} <a data-act="topic-undo" data-t="${esc(t)}">撤销</a>`).join('、')}</div>` : ''}</div>
+    <div class="card"><div class="label">提醒</div>${rem}</div>${testPanel}`;
+}
+function lvHead(d) {
+  const dur = Math.floor((Date.now() / 1000 - d.start) / 60);
+  const pending = (d.cards || []).filter(c => !c.done).length;
+  return `<div><div class="script" style="font-size:20px;color:var(--dim)">${d.test ? 'test mode' : 'open'} · ${esc(d.start_txt)} 开店 · 已经 ${Math.floor(dur / 60)}:${String(dur % 60).padStart(2, '0')}</div>
       <div class="big-title">${d.test ? 'Testing' : 'On Air'}</div><div class="sub" style="margin-top:6px">${esc(d.status)}</div></div>
-      <div class="row"><span class="chip coral">待谢 ${pending}</span><button class="btn coral" data-act="live-stop">${d.test ? '结束测试' : '下播'}</button></div></div>
-    <div class="grid2"><div class="col"><div class="card"><div class="label">点单（点一个 = 已感谢）</div><div class="col" style="gap:10px">${cards.map(cardHtml).join('') || '<div class="empty">还没有礼物</div>'}</div></div></div>
-      <div class="col"><div class="card sky"><div class="label" style="color:#7d8aa3">话题</div><div class="h2">${esc(d.topic || '话题库空了')}</div>
-        <div class="row" style="margin-top:8px">${d.topic ? ((d.topics_used || []).includes(d.topic) ? '<span class="chip green">✓ 正在聊</span>' : `<button class="btn sm" data-act="topic-use" data-t="${esc(d.topic)}">就聊这个</button>`) : ''}<button class="btn sm ghost" data-act="topic-next">换一个</button></div>
-        <div class="tiny dim" style="margin-top:6px">没聊就点「换一个」：同一个话题被跳过 3 次会从库里删掉</div>
-        ${(d.topics_used || []).length ? `<div class="small dim" style="margin-top:8px">今天聊过：${d.topics_used.map(t => `${esc(t)} <a data-act="topic-undo" data-t="${esc(t)}">撤销</a>`).join('、')}</div>` : ''}</div>
-        <div class="card"><div class="label">提醒</div>${rem}</div>${testPanel}</div></div>`;
+    <div class="row"><span class="chip coral">待谢 ${pending}</span><button class="btn coral" data-act="live-stop">${d.test ? '结束测试' : '下播'}</button></div>`;
+}
+
+PAGES.live = async () => {
+  const d = await api('/api/live');
+  if (!d.live) {
+    const [h] = await Promise.all([S.home ? Promise.resolve(S.home) : api('/api/home'), apLoad()]);
+    return `<div class="page-h">${dateHead('选好这次要开的软件，点「开店」就一起打开，同时连上B站直播间、打开悬浮面板', 'Open')}</div>
+      ${apHero()}
+      <div style="display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;margin-top:22px;align-items:start">${apPanel()}${apCheck(h)}</div>`;
+  }
+  LV.sigCards = LV.sigSide = '';
+  return `<div class="page-h" id="lvHead">${lvHead(d)}</div>
+    <div id="lvLaunch"></div>
+    <div class="live3">
+      <div class="card feedcard"><div class="row" style="justify-content:space-between"><div class="label" style="margin:0">弹幕</div><span class="tiny dim">点名字可以看这个人</span></div>
+        <div id="lvFeed" class="feed"><div class="sp"></div></div><button class="newbtn" id="lvNew" data-act="lv-bottom">↓ 新弹幕</button></div>
+      <div class="card" id="lvCards">${lvCards(d)}</div>
+      <div class="col" id="lvSide">${lvSide(d)}</div>
+    </div>
+    <div id="lvDrawer" class="drawer"></div>`;
 };
+AFTER.live = () => {
+  if (!$('#lvFeed')) return;
+  LV.sid = 0; LV.after = 0; LV.unseen = 0;
+  const f = $('#lvFeed');
+  f.addEventListener('scroll', () => { if (lvAtBottom()) { LV.unseen = 0; $('#lvNew').style.display = 'none'; } else LV.userScrollAt = Date.now(); });
+  f.addEventListener('wheel', () => { LV.userScrollAt = Date.now(); });
+  lvPull(); lvLaunchBar();
+  if (LV.drawer) lvOpenWho(LV.drawer);
+};
+const lvAtBottom = () => { const f = $('#lvFeed'); return !f || f.scrollTop + f.clientHeight >= f.scrollHeight - 24; };
+function lvLine(x) {
+  const who = `<b class="who" data-act="who" data-oid="${esc(x.open_id)}">${esc(x.call || x.name)}</b>`;
+  const tag = (x.guard ? '<span class="dmtag gd">舰</span>' : '') + (x.test ? '<span class="dmtag">测</span>' : '');
+  const tm = `<span class="tm">${esc(x.time)}</span>`;
+  switch (x.kind) {
+    case 'enter': return `<div class="dm enter">${tm}<span>${esc(x.name)} 进店了</span></div>`;
+    case 'free': return `<div class="dm enter">${tm}<span>${esc(x.name)} 送出 ${esc(x.text)}</span></div>`;
+    case 'gift': return `<div class="dm gift">${tm}<span>🎁 ${who} 送出 ${esc(x.text)}${x.yuan ? ' · ¥' + x.yuan : ''}</span></div>`;
+    case 'sc': return `<div class="dm sc">${tm}<span>◆ 醒目留言 ¥${x.yuan} ${who}：${esc(x.text)}</span></div>`;
+    case 'guard': return `<div class="dm guard">${tm}<span>⚓ ${who} 上舰了 · ${esc(x.text)}</span></div>`;
+    default: return `<div class="dm">${tm}<span>${tag}${who}：${esc(x.text)}</span></div>`;
+  }
+}
+async function lvPull() {
+  const f = $('#lvFeed'); if (!f) return;
+  let d;
+  try { d = await api(`/api/live/feed?sid=${LV.sid}&after=${LV.after}`); } catch (e) { return; }
+  if (!d.live || !$('#lvFeed')) return;
+  if (d.sid !== LV.sid) { LV.sid = d.sid; LV.after = 0; f.innerHTML = '<div class="sp"></div>'; }
+  if (!d.items.length) return;
+  const stick = lvAtBottom() || Date.now() - LV.userScrollAt > 6000;
+  f.insertAdjacentHTML('beforeend', d.items.map(lvLine).join(''));
+  LV.after = d.items[d.items.length - 1].id;
+  while (f.children.length > 600) f.children[1].remove();
+  if (stick) { f.scrollTop = f.scrollHeight; LV.unseen = 0; } else LV.unseen += d.items.length;
+  $('#lvNew').style.display = LV.unseen ? 'block' : 'none';
+  $('#lvNew').textContent = `↓ 新弹幕 ${LV.unseen}`;
+  if (LV.drawer && d.items.some(x => x.open_id === LV.drawer)) lvOpenWho(LV.drawer, true);
+}
+async function lvLaunchBar() {
+  const box = $('#lvLaunch'); if (!box) return;
+  let c;
+  try { c = await api('/api/apps'); } catch (e) { return; }
+  const ent = Object.entries(c.launch_state || {});
+  const names = Object.fromEntries(c.apps.map(a => [a.id, a.name]));
+  box.innerHTML = ent.length ? `<div class="row wrap" style="gap:8px;margin:-6px 0 14px"><span class="tiny dim">这次开的软件：</span>${ent.map(([i, t]) => `<span class="chip ${apStateCls(t)}">${esc(names[i] || i)} · ${esc(t)}</span>`).join('')}</div>` : '';
+}
+async function liveTick(force) {
+  if (S.page !== 'live') return;
+  if (!$('#lvFeed')) return load(false);
+  let d;
+  try { d = await api('/api/live'); } catch (e) { return; }
+  if (!d.live) return load(false);
+  $('#lvHead').innerHTML = lvHead(d);
+  const sc = JSON.stringify((d.cards || []).map(c => [c.id, c.done, c.sel, c.options.map(o => o.label), c.combo, c.yuan, c.label]));
+  if (sc !== LV.sigCards || force) { LV.sigCards = sc; $('#lvCards').innerHTML = lvCards(d); }
+  const ss = JSON.stringify([d.reminders, d.topic, d.topics_used, d.test]);
+  const inSide = document.activeElement && $('#lvSide').contains(document.activeElement);
+  if ((ss !== LV.sigSide || force) && !inSide) { LV.sigSide = ss; $('#lvSide').innerHTML = lvSide(d); }
+  lvPull();
+  if (++LV.n % 4 === 0) lvLaunchBar();
+}
+LV.n = 0;
+const relive = () => S.page === 'live' && $('#lvFeed') ? liveTick(true) : load(false);
+
+/* 点名字：右边滑出这个人这场说过的话和档案 */
+async function lvOpenWho(oid, quiet) {
+  LV.drawer = oid;
+  const box = $('#lvDrawer'); if (!box) return;
+  let d;
+  try { d = await api('/api/live/person?open_id=' + encodeURIComponent(oid)); } catch (e) { return; }
+  const i = d.info || {};
+  const keep = quiet && box.querySelector('#whoNote') ? box.querySelector('#whoNote').value : '';
+  box.innerHTML = `<div class="row" style="justify-content:space-between"><div><div class="h2" style="font-size:20px">${esc(d.call || d.name)}</div>
+      ${d.call && d.call !== d.name ? `<div class="tiny dim">${esc(d.name)}</div>` : ''}</div><button class="btn sm plain" data-act="who-close">关闭</button></div>
+    ${d.test ? '<div class="small dim" style="margin-top:6px">测试客人，没有档案</div>' : `<div class="row wrap tiny dim" style="gap:10px;margin-top:6px">
+      ${i.sessions ? `<span>来过 ${i.sessions} 场</span>` : '<span>第一次来</span>'}${i.danmaku ? `<span>弹幕 ${i.danmaku} 条</span>` : ''}${i.spent ? `<span>累计 ¥${Math.round(i.spent * 100) / 100}</span>` : ''}${i.guard_until && i.guard_until >= new Date().toISOString().slice(0, 10) ? `<span class="chip navy" style="font-size:11px">舰长 · 到 ${esc(i.guard_until)}</span>` : ''}</div>
+      ${(i.features || []).length ? `<div class="label" style="margin-top:14px">记过的</div>${i.features.map(t => `<div class="small">· ${esc(t)}</div>`).join('')}` : ''}
+      ${(i.asks || []).length ? `<div class="label" style="margin-top:14px">想问 TA 的</div>${i.asks.map(a => `<div class="row small">· ${esc(a.text)}<button class="chip green" data-act="ask-done" data-id="${a.id}">问过了</button></div>`).join('')}` : ''}
+      <div class="row" style="margin-top:12px"><input class="input" id="whoNote" placeholder="当场记一句，比如：养了一只橘猫" value="${esc(keep)}"><button class="btn sm" data-act="who-note" data-oid="${esc(oid)}">记下</button></div>
+      <div class="small" style="margin-top:6px"><a data-act="who-profile" data-oid="${esc(oid)}">打开完整档案</a></div>`}
+    <div class="label" style="margin-top:16px">这场说过的（${d.items.length}）</div>
+    <div class="col" style="gap:4px">${d.items.slice().reverse().map(x => `<div class="small"><span class="tiny dim">${esc(x.time)}</span> ${x.kind === 'dm' ? esc(x.text) : `<span style="color:var(--coral-d)">${{gift: '送出', free: '送出', sc: '醒目留言', guard: '上舰'}[x.kind] || ''} ${esc(x.text)}${x.yuan ? ' ¥' + x.yuan : ''}</span>`}</div>`).join('') || '<div class="small dim">这场还没说话</div>'}</div>`;
+  box.classList.add('open');
+}
 
 /* ============================== 复盘 ============================== */
 const fmtList = a => arr(a).map(x => `<div>· ${esc(typeof x === 'string' ? x : (x.time ? x.time + ' ' : '') + (x.name ? x.name + '：' : '') + (x.question || x.text || ''))}</div>`).join('');
@@ -790,6 +953,27 @@ PAGES.menu = async () => {
       <div id="tryOut" style="margin-top:10px">${S.tryOut || ''}</div></div></div></div>`;
 };
 PAGES.topics = () => PAGES.menu();
+function apEditModal(a) {
+  const c = AP.conf, isNew = !a, g = a ? a.group : '其他';
+  modal(`<div class="h2">${isNew ? '添加软件' : '改「' + esc(a.name) + '」'}</div>
+    <div class="small dim" style="margin:6px 0 10px">${a && a.builtin ? '自带的软件：路径不填就自动找（VTube Studio 没填会通过 Steam 打开）。' : '选它的 .exe（也可以选桌面上的快捷方式）。'}</div>
+    <div class="label">名字</div><input class="input" id="apName" value="${esc(a ? a.name : '')}" placeholder="比如 Shoost" ${a && a.builtin ? 'disabled' : ''}>
+    <div class="label" style="margin-top:10px">程序位置</div><div class="row"><input class="input" id="apPath" value="${esc(a ? a.path || '' : '')}" placeholder="D:\\...\\xxx.exe"><button class="btn sm ghost" data-act="ap-pick">选择…</button></div>
+    <div class="label" style="margin-top:10px">放进哪一组</div><div class="row"><select class="input" id="apGroup" onchange="document.getElementById('apGroupNew').style.display=this.value==='__new'?'':'none'">
+      ${c.groups.map(x => `<option ${x === g ? 'selected' : ''}>${esc(x)}</option>`).join('')}<option value="__new">＋ 新的一组……</option></select>
+      <input class="input" id="apGroupNew" placeholder="新组的名字" style="display:none" maxlength="12"></div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" data-act="modal-close">取消</button><button class="btn" data-act="ap-save" data-id="${a ? a.id : ''}">存下</button></div>`);
+}
+async function apAskClose() {  // 下播后：问要不要把这次开的软件一起关掉（夜栖助手自己不在列表里）
+  let c;
+  try { c = await api('/api/apps'); } catch (e) { return; }
+  const running = c.apps.filter(a => a.running);
+  if (!running.length) return;
+  const launched = new Set(c.launched || []);
+  modal(`<div class="h2">要把软件一起关掉吗？</div><div class="small dim" style="margin:6px 0 10px">勾上的会像点右上角「×」一样关掉。开店前就开着的默认不勾；OBS 还在录像的话会照常问你。</div>
+    ${running.map(a => `<label class="row" style="padding:6px 0;border-bottom:1px dashed var(--line);cursor:pointer"><input type="checkbox" data-close="${a.id}" ${launched.has(a.id) ? 'checked' : ''}><span style="flex:1">${esc(a.name)}</span><span class="tiny dim">${launched.has(a.id) ? '这次开店时打开的' : '开店前就开着'}</span></label>`).join('')}
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" data-act="modal-close">都不关</button><button class="btn" data-act="ap-close">关掉勾上的</button></div>`);
+}
 const blindRow = b => `<div class="row blind-row" style="margin-bottom:6px"><input class="input" data-f="name" value="${esc(b.name)}" placeholder="名称" style="width:150px"><input class="input" data-f="recipe" value="${esc(b.recipe)}" placeholder="配方"><input class="input" data-f="say" value="${esc(b.say)}" placeholder="老板娘的说法">
   <select class="input" data-f="kind" style="width:84px"><option ${b.kind !== '难喝' ? 'selected' : ''}>好喝</option><option ${b.kind === '难喝' ? 'selected' : ''}>难喝</option></select><button class="chip" data-act="row-del">删</button></div>`;
 const tierRow = x => `<div class="row tier-row" style="margin-bottom:6px"><input class="input" data-f="name" value="${esc(x.name)}" style="width:130px"><input class="input" data-f="min" value="${esc(x.min)}" style="width:80px"><input class="input" data-f="combo" value="${esc(x.combo)}"><button class="chip" data-act="row-del">删</button></div>`;
@@ -936,7 +1120,11 @@ const H = {
   'modal-close': () => modal(''),
   'modal-close-bg': (el, e) => { if (e.target === el) modal(''); },
   'copy': el => copy(el.dataset.text),
-  'apps-open': async () => { const r = await act(() => api('/api/apps/open', {})); if (r) toast(r.msg); },
+  'apps-open': async () => {
+    if (!AP.sel || !AP.sel.size) return toast('先勾上要开的软件', true);
+    const r = await act(() => api('/api/apps/open', {ids: [...AP.sel]}));
+    if (r) { toast(r.msg); setTimeout(() => S.page === 'live' && !S.live && load(false), 4000); }
+  },
   'cloud-sync': async () => { await act(() => api('/api/cloud/sync', {}), '正在同步……'); setTimeout(() => load(false), 4000); },
   'cloud-deploy': async () => {
     await act(() => api('/api/cloud/deploy', {}), '正在更新手机网页……');
@@ -947,16 +1135,85 @@ const H = {
       if (!c.deploy_busy) clearInterval(t);
     }, 3000);
   },
-  'live-start': async () => { toast('正在连接B站……'); if (await act(() => api('/api/live/start', {test: false}))) { S.live = true; go('live'); } },
+  'live-start': async () => {
+    toast('正在开店：打开软件、连接B站……');
+    if (await act(() => api('/api/live/start', {test: false, apps: AP.sel ? [...AP.sel] : null, combo: AP.combo}))) { S.live = true; go('live'); }
+  },
   'live-test': async () => { if (await act(() => api('/api/live/start', {test: true}))) { S.live = true; go('live'); } },
-  'live-stop': async () => { if (!confirm('确定要下播吗？会结束这一场，开始小复盘。')) return; const r = await act(() => api('/api/live/stop', {})); if (r) { S.live = false; toast('已下播'); go(r.session_id ? 'today' : 'today'); } },
-  'thank': async el => { await act(() => api('/api/thank', {card: +el.dataset.card, idx: +el.dataset.idx})); load(false); },
-  'unthank': async el => { await act(() => api('/api/thank', {card: +el.dataset.card, undo: true})); load(false); },
-  'reroll': async el => { await act(() => api('/api/reroll', {card: +el.dataset.card})); load(false); },
-  'topic-use': async el => { await act(() => api('/api/topic', {topic: el.dataset.t}), '记下了，以后不会再提示这个话题'); load(false); },
-  'topic-undo': async el => { await act(() => api('/api/topic', {topic: el.dataset.t, undo: true})); load(false); },
-  'topic-next': async () => { await act(() => api('/api/topic', {next: true})); load(false); },
-  'ask-done': async el => { await act(() => api('/api/ask/done', {id: +el.dataset.id})); load(false); },
+  'live-stop': async () => {
+    if (!confirm('确定要下播吗？会结束这一场，开始小复盘。')) return;
+    const wasTest = $('#lvHead')?.textContent.includes('Testing');
+    const r = await act(() => api('/api/live/stop', {}));
+    if (!r) return;
+    S.live = false; LV.drawer = null; toast('已下播'); go('today');
+    if (!wasTest) apAskClose();
+  },
+  'ap-check': el => { el.checked ? AP.sel.add(el.dataset.id) : AP.sel.delete(el.dataset.id); apSave(); load(false); },
+  'ap-combo': el => { const c = apComboOf(el.dataset.id); if (!c) return; AP.combo = c.id; AP.sel = new Set(c.apps); apSave(); load(false); },
+  'ap-combo-new': () => modal(`<div class="h2">存成新组合</div><div class="small dim" style="margin:6px 0 10px">把现在勾的 ${AP.sel.size} 个软件存成一个组合，比如「杂谈」「Switch」「歌回」。</div>
+    <input class="input" id="cbName" maxlength="12" placeholder="组合名字"><div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" data-act="modal-close">取消</button><button class="btn" data-act="ap-combo-save">存下</button></div>`),
+  'ap-combo-save': async () => {
+    const name = $('#cbName').value.trim(); if (!name) return toast('给组合起个名字', true);
+    if (await act(() => api('/api/apps', {act: 'save_combo', name, ids: [...AP.sel]}), '存好了')) { modal(''); AP.inited = false; await apLoad(); AP.combo = AP.conf.combo; load(false); }
+  },
+  'ap-combo-update': async () => { if (await act(() => api('/api/apps', {act: 'save_combo', id: AP.combo, ids: [...AP.sel]}), '组合更新好了')) load(false); },
+  'ap-combo-manage': () => {
+    const c = AP.conf;
+    modal(`<div class="h2">管理组合</div><div class="small dim" style="margin:6px 0 10px">★ 是默认组合：打开开播页时自动选它。</div>
+      ${c.combos.map(x => `<div class="row" style="margin-bottom:8px"><input class="input" data-cb="${x.id}" value="${esc(x.name)}" maxlength="12" style="flex:1">
+        <button class="chip ${x.id === c.default_combo ? 'navy on' : ''}" data-act="ap-combo-def" data-id="${x.id}">${x.id === c.default_combo ? '★ 默认' : '设为默认'}</button>
+        <button class="btn sm plain" data-act="ap-combo-del" data-id="${x.id}" title="连点两下删除">删</button></div>`).join('')}
+      <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" data-act="modal-close">关闭</button><button class="btn" data-act="ap-combo-rename">保存名字</button></div>`);
+  },
+  'ap-combo-rename': async () => {
+    for (const el of document.querySelectorAll('[data-cb]')) {
+      const c = apComboOf(el.dataset.cb);
+      if (c && el.value.trim() && el.value.trim() !== c.name) await api('/api/apps', {act: 'save_combo', id: c.id, name: el.value.trim(), ids: c.apps});
+    }
+    modal(''); AP.inited = false; await apLoad(); load(false); toast('改好了');
+  },
+  'ap-combo-def': async el => { await api('/api/apps', {act: 'default_combo', id: el.dataset.id}); await apLoad(); H['ap-combo-manage'](); },
+  'ap-combo-del': async el => {
+    if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = '确定?'; setTimeout(() => { if (el.isConnected) { delete el.dataset.sure; el.textContent = '删'; } }, 2500); return; }
+    await api('/api/apps', {act: 'del_combo', id: el.dataset.id}); if (AP.combo === el.dataset.id) AP.combo = ''; await apLoad(); H['ap-combo-manage'](); load(false);
+  },
+  'ap-add': () => apEditModal(null),
+  'ap-edit': el => apEditModal(AP.conf.apps.find(a => a.id === el.dataset.id)),
+  'ap-pick': async () => {
+    const r = await act(() => api('/api/apps', {act: 'pick'}));
+    if (r && r.path) { $('#apPath').value = r.path; if (!$('#apName').value.trim()) $('#apName').value = r.path.split(/[\\/]/).pop().replace(/\.exe$/i, ''); }
+  },
+  'ap-save': async el => {
+    const g = $('#apGroup').value === '__new' ? $('#apGroupNew').value.trim() : $('#apGroup').value;
+    const app = {id: el.dataset.id || null, name: $('#apName').value.trim(), path: $('#apPath').value.trim(), group: g || '其他'};
+    if (await act(() => api('/api/apps', {act: 'save_app', app}), '存好了')) { modal(''); if (!app.id) AP.inited = false; await apLoad(); load(false); }
+  },
+  'ap-del': async el => {
+    if (!el.dataset.sure) { el.dataset.sure = '1'; el.textContent = '删?'; el.style.color = 'var(--coral-d)'; setTimeout(() => { if (el.isConnected) { delete el.dataset.sure; el.textContent = '✕'; el.style.color = ''; } }, 2500); return; }
+    if (await act(() => api('/api/apps', {act: 'del_app', id: el.dataset.id}), '删掉了')) { AP.sel.delete(el.dataset.id); load(false); }
+  },
+  'ap-close': async () => {
+    const ids = [...document.querySelectorAll('[data-close]')].filter(x => x.checked).map(x => x.dataset.close);
+    modal('');
+    if (!ids.length) return;
+    const r = await act(() => api('/api/apps', {act: 'close', ids}));
+    if (r) toast(r.msg);
+  },
+  'who': el => { if (S.page === 'live') lvOpenWho(el.dataset.oid); },
+  'who-close': () => { LV.drawer = null; $('#lvDrawer')?.classList.remove('open'); },
+  'who-note': async el => {
+    const text = $('#whoNote').value.trim(); if (!text) return;
+    if (await act(() => api('/api/live/person_note', {open_id: el.dataset.oid, text}), '记下了')) { $('#whoNote').value = ''; lvOpenWho(el.dataset.oid); }
+  },
+  'who-profile': el => { S.viewerSel = el.dataset.oid; go('viewers'); },
+  'lv-bottom': () => { const f = $('#lvFeed'); f.scrollTop = f.scrollHeight; LV.unseen = 0; $('#lvNew').style.display = 'none'; },
+  'thank': async el => { await act(() => api('/api/thank', {card: +el.dataset.card, idx: +el.dataset.idx})); relive(); },
+  'unthank': async el => { await act(() => api('/api/thank', {card: +el.dataset.card, undo: true})); relive(); },
+  'reroll': async el => { await act(() => api('/api/reroll', {card: +el.dataset.card})); relive(); },
+  'topic-use': async el => { await act(() => api('/api/topic', {topic: el.dataset.t}), '记下了，以后不会再提示这个话题'); relive(); },
+  'topic-undo': async el => { await act(() => api('/api/topic', {topic: el.dataset.t, undo: true})); relive(); },
+  'topic-next': async () => { await act(() => api('/api/topic', {next: true})); relive(); },
+  'ask-done': async el => { await act(() => api('/api/ask/done', {id: +el.dataset.id})); relive(); },
   'ask-undo': async el => { await act(() => api('/api/ask/done', {id: +el.dataset.id, undo: true})); load(false); },
   't': async el => {
     const name = $('#tName')?.value || '测试客人', amount = $('#tAmt')?.value || '0';
@@ -968,7 +1225,7 @@ const H = {
     else if (/^g\d$/.test(k)) Object.assign(body, {type: 'guard', level: +k[1]});
     else if (k === 'danmaku') Object.assign(body, {type: 'danmaku', message: $('#tDm').value});
     else body.type = k;
-    await act(() => api('/api/test', body)); load(false);
+    await act(() => api('/api/test', body)); relive();
   },
   'story-new': async () => { await act(() => api('/api/story', {action: 'new'}), '在写了，大约半分钟'); poll(); load(false); },
   'story-enter': async () => { await act(() => api('/api/story', {action: 'seen'})); S.skipWelcome = true; go('today'); },
@@ -1054,6 +1311,8 @@ document.addEventListener('keydown', e => {
   const map = {noteIn: 'note-add', vAsk: 'v-ask', loreIn: 'lore-add', tDm: 't', topicAdd: 'topic-add'};
   if (map[id]) { e.preventDefault(); const fake = id === 'tDm' ? {dataset: {t: 'danmaku'}} : {dataset: {}}; H[map[id]](fake); }
   if (id === 'vCall') H['v-save']({dataset: {k: 'call'}});
+  if (id === 'whoNote') { e.preventDefault(); const b = document.querySelector('[data-act="who-note"]'); if (b) H['who-note'](b); }
+  if (id === 'cbName') { e.preventDefault(); H['ap-combo-save'](); }
   if (id === 'memoIn' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); H['memo-add'](); }
   if (['lgAmt', 'lgNote', 'lgManual'].includes(id)) { e.preventDefault(); const b = $('#lgSave'); if (b && !b.disabled) H['lg-save'](b); }
   if (id === 'memoQ') { S.memoQ = e.target.value; load(false); }

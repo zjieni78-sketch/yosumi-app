@@ -169,3 +169,31 @@ body.mobile .sticky-side{display:none}  /* 「试一下」只在电脑上用 */
 body.mobile .subnav{gap:22px;flex-wrap:nowrap;overflow-x:auto;margin:0 0 14px;padding-bottom:8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 body.mobile .subnav a{font-size:17px;flex:none}
 body.mobile .subnav a.on{font-size:18px}
+
+/* 开播页：软件列表 */
+.aprow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;border:1px solid transparent;margin-bottom:4px}
+.aprow:hover{background:rgba(255,255,255,.6)}
+.aprow.on{background:rgba(255,255,255,.75);border-color:var(--line)}
+.aprow input[type=checkbox]{width:17px;height:17px;accent-color:var(--navy);flex:none}
+/* 开播中：弹幕 | 重点互动 | 话题和提醒 */
+.live3{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr) minmax(0,.85fr);gap:18px;align-items:start}
+.feedcard{position:relative;display:flex;flex-direction:column;height:calc(100vh - 230px);min-height:420px}
+.feed{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:3px;margin-top:8px;padding-right:4px}
+.feed .sp{flex:1}
+.dm{display:flex;gap:8px;font-size:14.5px;line-height:1.5;word-break:break-all}
+.dm .tm{flex:none;font-size:11.5px;color:var(--dim);padding-top:2px;font-variant-numeric:tabular-nums}
+.dm.enter{color:var(--dim);font-size:13px}
+.dm.gift{color:var(--coral-d)}
+.dm.sc{color:#9a6b12;background:#fff6dc;border-radius:6px;padding:2px 6px}
+.dm.guard{color:var(--navy);font-weight:600;background:#e9f0f9;border-radius:6px;padding:2px 6px}
+.dmtag{display:inline-block;font-size:11px;border-radius:4px;padding:0 4px;margin-right:4px;background:#eee4d2;color:#7d6e60;vertical-align:1px}
+.dmtag.gd{background:var(--navy);color:#fff}
+.who{cursor:pointer;color:var(--navy)}
+.who:hover{text-decoration:underline}
+.newbtn{position:absolute;right:16px;bottom:14px;border:none;border-radius:14px;background:var(--navy);color:#fff;font-size:13px;padding:3px 12px;display:none;cursor:pointer}
+.gcard.k-sc{border-left:4px solid #e0b24c}
+.gcard.k-gd{border-left:4px solid var(--navy)}
+.gcard.k-gf{border-left:4px solid var(--coral)}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:360px;max-width:90vw;background:#fffbf1;box-shadow:-8px 0 24px rgba(80,60,30,.16);padding:20px 22px;overflow-y:auto;transform:translateX(105%);transition:transform .2s;z-index:30}
+.drawer.open{transform:none}
+
