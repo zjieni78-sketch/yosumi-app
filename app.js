@@ -30,8 +30,8 @@ function modal(html) { $('#modal').innerHTML = html ? `<div class="modal-bg" dat
 function copy(text) { navigator.clipboard?.writeText(text).then(() => toast('已复制台词'), () => {}); }
 
 const S = {page: 'today', arg: '', v: -1, home: null, jobs: {}, live: false, data: {}, storyTab: 'history', menuTab: '', viewerF: '全部', viewerQ: '', viewerSel: '', calM: '', calSel: '', editing: false};
-const NAV = [['today', '今日'], ['story', '故事'], ['prep', '准备'], ['live', '开播'], ['review', '复盘'], ['clips', '粗剪'], ['trends', '热点'], ['memos', '小抄'], ['calendar', '日历'], ['viewers', '观众'], ['menu', '菜单'], ['prefs', '偏好'], ['settings', '设置']]
-  .filter(([k]) => !(MOBILE && (k === 'live' || k === 'clips')));  // 手机上没有开播和粗剪
+const NAV = [['today', '今日'], ['story', '故事'], ['prep', '准备'], ['live', '开播'], ['review', '复盘'], ['clips', '粗剪'], ['trends', '热点'], ['memos', '小抄'], ['ledger', '记账'], ['calendar', '日历'], ['viewers', '观众'], ['menu', '菜单'], ['prefs', '偏好'], ['settings', '设置']]
+  .filter(([k]) => !(MOBILE && (k === 'live' || k === 'clips' || k === 'ledger')));  // 手机上没有开播、粗剪和记账
 
 function renderSide() {
   const h = S.home || {};
@@ -77,7 +77,7 @@ async function load(scrollTop) {
 
 function busy() {
   const a = document.activeElement;
-  return S.editing || S.memoEdit || $('#modal').innerHTML || (a && $('#main').contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName));
+  return S.editing || S.memoEdit || (S.page === 'ledger' && LG.editing) || $('#modal').innerHTML || (a && $('#main').contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName));
 }
 
 async function poll() {
@@ -264,6 +264,130 @@ PAGES.memos = async () => {
     ${catAdmin}
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">${cards || '<div class="small dim">还没有内容</div>'}</div>`;
 };
+
+/* ============================== 记账 ============================== */
+// 每一笔日元按付款那天的汇率折成人民币，记下后就固定（后台把「暂用」的换成当天正式的）
+const LG = {t: 'out', cur: 'CNY', cat: '', editing: null, filter: '全部', month: '', f: {amt: '', note: '', d: '', manual: ''}, fx: {}, entries: []};
+const lgYmd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const lgMd = s => s ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}` : '';
+const lgFmt = (n, cur) => { const k = cur === 'JPY' ? 1 : 100, v = Math.round(n * k) / k;
+  return v.toLocaleString('zh-CN', {minimumFractionDigits: cur === 'JPY' ? 0 : 2, maximumFractionDigits: cur === 'JPY' ? 0 : 2}) + (cur === 'JPY' ? ' 円' : ' 元'); };
+const lgCny = x => x.cur === 'JPY' ? (x.cny ?? 0) : x.amt;
+function lgTotals(list) {
+  const r = {in: 0, out: 0, inC: 0, inJ: 0, outC: 0, outJ: 0, miss: 0};
+  for (const x of list) { r[x.t] += lgCny(x); r[x.t + (x.cur === 'JPY' ? 'J' : 'C')] += x.amt; if (x.cur === 'JPY' && x.cny == null) r.miss++; }
+  return r;
+}
+const lgParts = (c, j) => [c ? lgFmt(c, 'CNY') : '', j ? lgFmt(j, 'JPY') : ''].filter(Boolean).join(' + ') || '还没有';
+const lgSigned = n => (n < 0 ? '−' : '') + lgFmt(Math.abs(n), 'CNY');
+
+PAGES.ledger = async () => {
+  const d = await api('/api/ledger');
+  LG.entries = d.entries; LG.cats = d.cats;
+  if (!LG.month) LG.month = lgYmd(new Date()).slice(0, 7);
+  if (!LG.f.d) LG.f.d = lgYmd(new Date());
+  if (!d.cats[LG.t].includes(LG.cat)) LG.cat = d.cats[LG.t][0];
+  const [y, m] = LG.month.split('-').map(Number);
+  const mon = d.entries.filter(x => x.d.slice(0, 7) === LG.month);
+  const t = lgTotals(mon), all = lgTotals(d.entries), net = t.in - t.out, an = all.in - all.out;
+  const gift = d.gifts[LG.month] || 0;
+  const bars = k => {
+    const by = {}; mon.filter(x => x.t === k).forEach(x => by[x.cat] = (by[x.cat] || 0) + lgCny(x));
+    const rows = Object.entries(by).filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]), max = rows.length ? rows[0][1] : 1;
+    return rows.map(([c, v]) => `<div style="display:grid;grid-template-columns:6em minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px;margin-bottom:8px">
+      <span>${esc(c)}</span><div style="height:10px;border-radius:5px;background:#f3ead9;overflow:hidden"><div style="height:100%;border-radius:5px;width:${Math.max(3, v / max * 100)}%;background:var(--${k === 'out' ? 'coral' : 'navy'})"></div></div>
+      <b style="font-variant-numeric:tabular-nums">${esc(lgFmt(v, 'CNY'))}</b></div>`).join('') || '<div class="small dim">这个月还没有</div>';
+  };
+  const cats = ['全部', '收入', '支出', ...new Set(mon.map(x => x.cat))];
+  if (!cats.includes(LG.filter)) LG.filter = '全部';
+  const shown = mon.filter(x => LG.filter === '全部' || (LG.filter === '收入' ? x.t === 'in' : LG.filter === '支出' ? x.t === 'out' : x.cat === LG.filter))
+    .sort((a, b) => b.d.localeCompare(a.d) || b.id - a.id);
+  let list = '', day = '';
+  for (const x of shown) {
+    if (x.d !== day) {
+      day = x.d; const dt = lgTotals(shown.filter(z => z.d === day));
+      list += `<div class="row tiny dim" style="justify-content:space-between;margin:12px 2px 4px"><span>${+day.slice(5, 7)}月${+day.slice(8)}日 周${'日一二三四五六'[new Date(day + 'T12:00').getDay()]}</span>
+        <span>${dt.in ? '收 ' + esc(lgFmt(dt.in, 'CNY')) : ''} ${dt.out ? '支 ' + esc(lgFmt(dt.out, 'CNY')) : ''}</span></div>`;
+    }
+    let conv = '';
+    if (x.cur === 'JPY') {
+      conv = x.cny == null ? '<span class="chip coral" style="font-size:11px">还没查到汇率</span>'
+        : `≈ ${esc(lgFmt(x.cny, 'CNY'))}<br>${x.rate_manual ? '自填汇率' : esc(lgMd(x.rate_date)) + ' 汇率'} ${(+x.rate).toFixed(5)}${!x.rate_manual && !x.rate_final ? ' <span class="chip coral" style="font-size:11px;padding:0 6px">暂用</span>' : ''}`;
+      conv = `<div class="tiny dim" style="text-align:right;line-height:1.45">${conv}</div>`;
+    }
+    list += `<div class="list-row${LG.editing === x.id ? ' sel' : ''}" data-act="lg-edit" data-id="${x.id}" style="cursor:pointer;margin-bottom:4px">
+      <span class="chip ${x.t === 'out' ? 'coral' : 'navy'}">${esc(x.cat)}</span>
+      <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.note) || '<span class="dim">—</span>'}</span>
+      <div><div style="font-weight:700;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--${x.t === 'out' ? 'coral-d' : 'navy'})">${x.t === 'out' ? '−' : '+'}${esc(lgFmt(x.amt, x.cur))}</div>${conv}</div>
+      <button class="btn sm plain" data-act="lg-del" data-id="${x.id}" title="连点两下删除" style="border:none">✕</button></div>`;
+  }
+  const f = LG.f;
+  return `<div class="page-h">${dateHead('直播的开销和收入。人民币、日元都能记，日元按付款那天的汇率折成人民币。', 'Ledger')}
+      <div class="row"><button class="btn plain" data-act="lg-month" data-n="-1">‹</button><b style="font-size:19px;min-width:7em;text-align:center">${y}年${m}月</b><button class="btn plain" data-act="lg-month" data-n="1">›</button></div></div>
+    ${d.can_import ? `<div class="card peach" style="padding:12px 18px;margin-bottom:14px"><div class="row wrap"><span style="flex:1">找到了之前单独装的「直播记账本」里的记录，要搬到这里吗？（原来的不会删）</span>
+      <button class="btn sm" data-act="lg-import">搬过来</button></div></div>` : ''}
+    <div class="grid3" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px">
+      <div class="card" style="padding:14px 18px"><div class="label">本月收入</div><div style="font-size:26px;font-weight:700;color:var(--navy)">${lgFmt(t.in, 'CNY')}</div><div class="tiny dim">${esc(lgParts(t.inC, t.inJ))}</div></div>
+      <div class="card" style="padding:14px 18px"><div class="label">本月支出</div><div style="font-size:26px;font-weight:700;color:var(--coral-d)">${lgFmt(t.out, 'CNY')}</div><div class="tiny dim">${esc(lgParts(t.outC, t.outJ))}</div></div>
+      <div class="card peach" style="padding:14px 18px"><div class="label">本月结余</div><div style="font-size:26px;font-weight:700;color:var(--${net < 0 ? 'coral-d' : 'navy'})">${lgSigned(net)}</div>
+        <div class="tiny dim">${t.miss ? `有 ${t.miss} 笔日元还没查到汇率，暂时没算进去` : mon.length ? `这个月记了 ${mon.length} 笔` : '这个月还没记'}</div></div>
+      <div class="card" style="padding:14px 18px"><div class="label">累计结余（全部月份）</div><div style="font-size:26px;font-weight:700;color:var(--${an < 0 ? 'coral-d' : 'navy'})">${lgSigned(an)}</div>
+        <div class="tiny dim">收入 ${lgFmt(all.in, 'CNY')} · 支出 ${lgFmt(all.out, 'CNY')}</div></div></div>
+    <div style="display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);gap:18px;align-items:start">
+      <div style="display:grid;gap:14px;position:sticky;top:0">
+        <div class="card" style="padding:16px 18px">
+          <div class="row" style="justify-content:space-between;margin-bottom:10px"><b style="font-size:17px">${LG.editing ? '改这一笔' : '记一笔'}</b>${LG.editing ? '<button class="btn sm plain" data-act="lg-cancel">取消编辑</button>' : ''}</div>
+          <div class="tabs" style="margin-bottom:10px"><span class="chip ${LG.t === 'out' ? 'on' : ''}" data-act="lg-t" data-v="out">支出</span><span class="chip ${LG.t === 'in' ? 'on' : ''}" data-act="lg-t" data-v="in">收入</span></div>
+          <div class="row"><input class="input" id="lgAmt" inputmode="decimal" placeholder="金额" value="${esc(f.amt)}" style="font-size:22px;font-weight:700">
+            <button class="btn ghost" data-act="lg-cur" style="min-width:84px">${LG.cur === 'CNY' ? '人民币' : '日元'}</button></div>
+          <div class="tiny dim" style="margin-top:3px">点「人民币」可以切换成日元</div>
+          ${LG.cur === 'JPY' ? `<div class="card sky" style="padding:10px 12px;margin-top:10px;box-shadow:none;font-size:14px"><div id="lgFx">正在查汇率……</div>
+            <div style="margin-top:8px">实际扣款汇率（可不填）</div><input class="input" id="lgManual" inputmode="decimal" placeholder="不填就用上面的汇率" value="${esc(f.manual)}">
+            <div class="tiny dim" style="margin-top:3px">刷卡、PayPal 有自己的扣款汇率，想按账单算就填账单上的（1 日元 = ? 元）</div></div>` : ''}
+          <div class="row wrap" style="gap:6px;margin-top:12px">${d.cats[LG.t].map(c => `<span class="chip ${c === LG.cat ? 'on' : ''}" data-act="lg-cat" data-c="${esc(c)}" style="cursor:pointer;padding:5px 12px;font-size:14px">${esc(c)}</span>`).join('')}</div>
+          <div class="row" style="margin-top:12px"><input class="input" type="date" id="lgDate" value="${esc(f.d)}"><input class="input" id="lgNote" maxlength="80" placeholder="备注（可不写）" value="${esc(f.note)}"></div>
+          <button class="btn" id="lgSave" data-act="lg-save" style="width:100%;margin-top:14px">${LG.editing ? '保存修改' : '记下'}</button></div>
+        <div class="card" style="padding:14px 18px"><div class="label">日元怎么折成人民币</div>
+          <div class="small" style="line-height:1.75">每一笔日元都按<b>付款那天</b>的汇率折算，记下后就固定，不会跟着以后的汇率变。<br>
+          汇率是欧洲央行每天公布的参考价，当天的要到日本时间半夜 0 点左右才出。还没出时先用前一天的，标「暂用」，之后自动换成当天的；周末、节假日用前一个工作日的。</div>
+          <button class="btn sm ghost" data-act="lg-refresh" style="margin-top:8px">现在更新汇率</button></div>
+      </div>
+      <div style="display:grid;gap:18px">
+        <div class="grid2" style="grid-template-columns:1fr 1fr">
+          <div class="card" style="padding:16px 18px"><div class="label">本月支出花在哪</div>${bars('out')}</div>
+          <div class="card" style="padding:16px 18px"><div class="label">本月收入从哪来</div>${bars('in')}
+            ${gift ? `<div class="tiny dim" style="margin-top:8px;border-top:1px dashed var(--line);padding-top:6px">参考：这个月直播间礼物流水 ${lgFmt(gift, 'CNY')}（助手自动统计的。实际到手要扣平台分成，按到账的金额记就好）</div>` : ''}</div></div>
+        <div class="card" style="padding:16px 18px">
+          <div class="row wrap" style="justify-content:space-between;gap:8px">
+            <div class="tabs" style="margin:0">${cats.map(c => `<span class="chip ${c === LG.filter ? 'on' : ''}" data-act="lg-filter" data-c="${esc(c)}">${esc(c)}</span>`).join('')}</div>
+            <div class="row"><button class="btn sm ghost" data-act="lg-copy">复制本月为表格</button><button class="btn sm ghost" data-act="lg-export">导出 Excel 表</button></div></div>
+          ${list || `<div class="small dim" style="padding:22px 0;text-align:center">${mon.length ? '没有符合的记录' : '这个月还没有记录。左边填金额、选分类，点「记下」就好。'}</div>`}</div>
+      </div></div>`;
+};
+AFTER.ledger = () => { if (LG.cur === 'JPY') lgPreview(); };
+
+let lgSeq = 0;
+async function lgPreview() {
+  const box = $('#lgFx'); if (!box) return;
+  const d = LG.f.d || lgYmd(new Date()), seq = ++lgSeq;
+  const amt = parseFloat((LG.f.amt || '').replace(/[,，\s]/g, '')), man = parseFloat(LG.f.manual);
+  const show = r => {
+    const b = $('#lgFx'); if (!b || seq !== lgSeq) return;
+    if (man > 0) { b.innerHTML = `按你填的汇率：1 日元 = ${man} 元${amt > 0 ? `<br><b>≈ ${esc(lgFmt(amt * man, 'CNY'))}</b>` : ''}`; return; }
+    if (!r) { b.innerHTML = `<span style="color:var(--coral-d)">现在查不到 ${esc(lgMd(d))} 的汇率（可能没联网）。照样可以记下，联网后会自动补上。</span>`; return; }
+    const note = r.src_date === d ? '' : r.final ? `（这天没有公布，用 ${esc(lgMd(r.src_date))} 的）` : `（这天的还没出，先用 ${esc(lgMd(r.src_date))} 的，出了会自动换）`;
+    b.innerHTML = `${esc(lgMd(d))} 的汇率：1 日元 = ${r.rate.toFixed(5)} 元${note}${r.final ? '' : ' <span class="chip coral" style="font-size:11px;padding:0 6px">暂用</span>'}${amt > 0 ? `<br><b>≈ ${esc(lgFmt(amt * r.rate, 'CNY'))}</b>` : ''}`;
+  };
+  if (LG.fx[d]) return show(LG.fx[d]);
+  try { const r = (await api('/api/ledger', {act: 'rate', day: d})).rate; if (r && r.final) LG.fx[d] = r; show(r); } catch (e) { show(null); }
+}
+document.addEventListener('input', e => {
+  const k = {lgAmt: 'amt', lgNote: 'note', lgDate: 'd', lgManual: 'manual'}[e.target.id];
+  if (!k) return;
+  LG.f[k] = e.target.value;
+  if (LG.cur === 'JPY' && k !== 'note') lgPreview();
+});
+function lgReset() { LG.editing = null; LG.f = {amt: '', note: '', d: lgYmd(new Date()), manual: ''}; }
 
 /* ============================== 故事 ============================== */
 PAGES.story = async () => {
@@ -678,6 +802,58 @@ PAGES.settings = async () => {
 
 /* ============================== 点击 ============================== */
 const H = {
+  'lg-t': el => { LG.t = el.dataset.v; load(false); },
+  'lg-cur': () => { LG.cur = LG.cur === 'CNY' ? 'JPY' : 'CNY'; load(false); },
+  'lg-cat': el => { LG.cat = el.dataset.c; load(false); },
+  'lg-filter': el => { LG.filter = el.dataset.c; load(false); },
+  'lg-cancel': () => { lgReset(); load(false); },
+  'lg-month': el => { const [y, m] = LG.month.split('-').map(Number); LG.month = lgYmd(new Date(y, m - 1 + +el.dataset.n, 1)).slice(0, 7); load(true); },
+  'lg-save': async el => {
+    const amt = parseFloat((LG.f.amt || '').replace(/[,，\s]/g, ''));
+    if (!(amt > 0)) { $('#lgAmt')?.focus(); return toast('请填一个大于 0 的金额', true); }
+    const man = LG.cur === 'JPY' ? (LG.f.manual || '').trim() : '';
+    if (man && !(parseFloat(man) > 0)) return toast('实际扣款汇率填得不对，不用的话就空着', true);
+    const d = LG.f.d || lgYmd(new Date());
+    el.disabled = true; el.textContent = LG.cur === 'JPY' && !man ? '查汇率中……' : '保存中……';
+    const r = await act(() => api('/api/ledger', {act: 'save', entry: {id: LG.editing, d, t: LG.t, amt, cur: LG.cur, cat: LG.cat, note: (LG.f.note || '').trim(), manual_rate: man}}), LG.editing ? '改好了' : '记下了');
+    el.disabled = false;
+    if (!r) { el.textContent = LG.editing ? '保存修改' : '记下'; return; }
+    LG.month = d.slice(0, 7); lgReset(); await load(false);
+    const x = LG.entries.find(z => z.id === r.id);
+    if (x && x.cur === 'JPY' && x.rate == null) toast('记下了。现在查不到汇率，联网后会自动折算。');
+    $('#lgAmt')?.focus();
+  },
+  'lg-edit': (el, e) => {
+    if (e && e.target.closest('[data-act="lg-del"]')) return;
+    const x = LG.entries.find(z => z.id === +el.dataset.id); if (!x) return;
+    LG.editing = x.id; LG.t = x.t; LG.cur = x.cur; LG.cat = x.cat;
+    LG.f = {amt: String(x.amt), note: x.note || '', d: x.d, manual: x.rate_manual ? String(x.rate) : ''};
+    load(false).then(() => $('#lgAmt')?.focus());
+  },
+  'lg-del': async el => {  // 连点两下才删，防止手滑
+    if (!el.dataset.sure) {
+      el.dataset.sure = '1'; el.textContent = '删?'; el.style.color = 'var(--coral-d)';
+      setTimeout(() => { if (el.isConnected) { delete el.dataset.sure; el.textContent = '✕'; el.style.color = ''; } }, 2500);
+      return;
+    }
+    const id = +el.dataset.id;
+    if (await act(() => api('/api/ledger', {act: 'delete', id}), '删掉了')) { if (LG.editing === id) lgReset(); load(false); }
+  },
+  'lg-refresh': async el => {
+    el.disabled = true; el.textContent = '更新中……';
+    const r = await act(() => api('/api/ledger', {act: 'refresh'}));
+    el.disabled = false; el.textContent = '现在更新汇率';
+    if (r) { toast(r.updated ? `更新了 ${r.updated} 笔的汇率` : '没有需要更新的（或者现在还连不上）'); load(false); }
+  },
+  'lg-copy': async () => {
+    const mon = LG.entries.filter(x => x.d.slice(0, 7) === LG.month).sort((a, b) => a.d.localeCompare(b.d) || a.id - b.id);
+    if (!mon.length) return toast('这个月还没有记录', true);
+    const tsv = ['日期\t收支\t分类\t金额\t币种\t汇率（1日元=人民币）\t折合人民币\t备注', ...mon.map(x => [x.d, x.t === 'in' ? '收入' : '支出', x.cat, x.amt, x.cur === 'JPY' ? '日元' : '人民币',
+      x.cur === 'JPY' ? (x.rate ?? '') : '', x.cur === 'JPY' ? (x.cny ?? '') : x.amt.toFixed(2), (x.note || '').replace(/\s+/g, ' ')].join('\t'))].join('\n');
+    try { await navigator.clipboard.writeText(tsv); toast('复制好了，可以直接粘贴到 Excel / WPS 表格'); } catch (e) { toast('复制没成功，请再点一次', true); }
+  },
+  'lg-export': async () => { const r = await act(() => api('/api/ledger', {act: 'export', month: LG.month})); if (r) toast('导出好了：导出\\' + r.path.split(/[\\/]/).pop()); },
+  'lg-import': async () => { const r = await act(() => api('/api/ledger', {act: 'import'})); if (r) { toast(`搬过来 ${r.imported} 笔`); load(false); } },
   prep: async el => {
     const a = el.dataset.a;
     if (a === 'remove' && !confirm('从记录里删掉？')) return;
@@ -836,6 +1012,7 @@ document.addEventListener('keydown', e => {
   if (map[id]) { e.preventDefault(); const fake = id === 'tDm' ? {dataset: {t: 'danmaku'}} : {dataset: {}}; H[map[id]](fake); }
   if (id === 'vCall') H['v-save']({dataset: {k: 'call'}});
   if (id === 'memoIn' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); H['memo-add'](); }
+  if (['lgAmt', 'lgNote', 'lgManual'].includes(id)) { e.preventDefault(); const b = $('#lgSave'); if (b && !b.disabled) H['lg-save'](b); }
   if (id === 'memoQ') { S.memoQ = e.target.value; load(false); }
   if (id.startsWith('prepAdd_')) { e.preventDefault(); H['prep-add']({dataset: {kind: id.slice(8)}}); }
 });
