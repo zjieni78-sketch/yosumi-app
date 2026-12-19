@@ -777,5 +777,13 @@ ready.then(async () => {
   setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync().then(ok => ok && autoGen().catch(() => {})); });
 });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // 电脑上更新了手机网页：新版装好后自动刷新一次，不用自己关掉重开
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+}
 })();
