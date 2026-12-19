@@ -31,9 +31,9 @@ function copy(text) { navigator.clipboard?.writeText(text).then(() => toast('已
 
 const S = {page: 'today', arg: '', v: -1, home: null, jobs: {}, live: false, data: {}, storyTab: 'history', menuTab: '', viewerF: '全部', viewerQ: '', viewerSel: '', calM: '', calSel: '', editing: false};
 /* 左边是大类，点进去页面顶上有小分类 */
-const HIDE_ON_PHONE = ['live', 'clips', 'ledger', 'plan', 'assets', 'details', 'guards', 'bdays', 'blind', 'thanks'];  // 这些要用电脑上的数据或文件，手机上不显示
+const HIDE_ON_PHONE = ['live', 'clips', 'ledger', 'scene', 'plan', 'assets', 'details', 'guards', 'bdays', 'blind', 'thanks'];  // 这些要用电脑上的数据或文件，手机上不显示
 const GROUPS = [
-  ['today', '今日', [['today', '今日'], ['live', '开播'], ['plan', '安排']]],
+  ['today', '今日', [['today', '今日'], ['live', '开播'], ['scene', '画面'], ['plan', '安排']]],
   ['prep', '准备', [['prep', '话题企划'], ['trends', '热点'], ['topics', '话题库'], ['memos', '小抄'], ['assets', '素材库']]],
   ['review', '复盘', [['review', '复盘'], ['clips', '粗剪'], ['calendar', '日历'], ['details', '明细']]],
   ['viewers', '观众', [['viewers', '观众'], ['guards', '舰长'], ['bdays', '生日'], ['blind', '盲盒'], ['thanks', '感谢单']]],
@@ -109,7 +109,7 @@ async function load(scrollTop) {
 
 function busy() {
   const a = document.activeElement;
-  return S.editing || S.memoEdit || (S.page === 'ledger' && LG.editing) || ['plan', 'thanks', 'assets', 'details'].includes(S.page) || $('#modal').innerHTML || (a && $('#main').contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName));
+  return S.editing || S.memoEdit || (S.page === 'ledger' && LG.editing) || ['plan', 'thanks', 'assets', 'details', 'scene'].includes(S.page) || $('#modal').innerHTML || (a && $('#main').contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName));
 }
 
 async function poll() {
@@ -598,8 +598,8 @@ PAGES.live = async () => {
     AP.guards = gd;
     return `<div class="page-h">${dateHead('选好这次要开的软件，点「开店」就一起打开，同时连上B站直播间、打开悬浮面板', 'Open')}</div>
       ${apHero()}
-      <div style="display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;margin-top:22px;align-items:start">${apPanel()}<div class="col">${apCheck(h)}<div id="ovBox"></div></div></div>
-      <div id="ovUrls" style="margin-top:22px"></div>`;
+      <div style="display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;margin-top:22px;align-items:start">${apPanel()}${apCheck(h)}</div>
+      <div class="small dim" style="margin-top:16px">想在直播画面上放图片、文字？去「今日 → <a data-go="scene">画面</a>」。</div>`;
   }
   LV.sigCards = LV.sigSide = '';
   return `<div class="page-h" id="lvHead">${lvHead(d)}</div>
@@ -608,12 +608,11 @@ PAGES.live = async () => {
       <div class="card feedcard"><div class="row" style="justify-content:space-between"><div class="label" style="margin:0">弹幕</div><span class="tiny dim">点名字可以看这个人</span></div>
         <div id="lvFeed" class="feed"><div class="sp"></div></div><button class="newbtn" id="lvNew" data-act="lv-bottom">↓ 新弹幕</button></div>
       <div class="card" id="lvCards">${lvCards(d)}</div>
-      <div class="col"><div class="col" id="lvSide">${lvSide(d)}</div><div id="ovBox"></div></div>
+      <div class="col" id="lvSide">${lvSide(d)}</div>
     </div>
     <div id="lvDrawer" class="drawer"></div>`;
 };
 AFTER.live = () => {
-  ovMount();
   if (!$('#lvFeed')) return;
   LV.sid = 0; LV.after = 0; LV.unseen = 0;
   const f = $('#lvFeed');
@@ -821,8 +820,14 @@ PAGES.trends = async () => {
       <div class="tiny" style="margin-top:4px">${arr(v.sources).map(s => `<a href="${esc(s.url)}" target="_blank">${esc((s.site || s.title).slice(0, 10))}</a>`).join(' ')}</div></div>`).join('') : '';
   return `<div class="page-h">${dateHead(data ? esc(data.note || '') : '', 'Trends')}<button class="btn ghost" data-act="trends-run">重新搜一次（约 0.1 元）</button></div>
     ${j && !j.done ? jobBox(j) : ''}
-    ${d.days.length ? `<div class="daystrip">${d.days.slice(0, 10).map((x, i) => `<button class="${x === d.day ? 'on' : ''}" data-go="trends/${x}">${i === 0 && x === new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) ? '今天' : `${+x.slice(5, 7)}/${+x.slice(8)}`}</button>`).join('')}
-      ${d.days.length > 10 ? `<select class="input" onchange="if(this.value)go('trends/'+this.value)" style="width:auto;flex:none;padding:4px 8px"><option value="">更早……</option>${d.days.slice(10).map(x => `<option value="${x}" ${x === d.day ? 'selected' : ''}>${x}</option>`).join('')}</select>` : ''}</div>` : ''}
+    ${d.days.length ? (() => {  // 前一天 / 后一天：那天没搜就跳到最近一个搜过的日子
+      const i = d.days.indexOf(d.day), older = d.days[i + 1], newer = i > 0 ? d.days[i - 1] : null;
+      const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      S.trendDays = d.days;
+      return `<div class="daynav"><button class="btn sm ghost" ${older ? `data-go="trends/${older}"` : 'disabled'}>‹ 前一天</button>
+        <button class="daylabel" data-act="tr-cal">${+d.day.slice(5, 7)}月${+d.day.slice(8)}日${d.day === today ? '（今天）' : ''} ▾</button>
+        <button class="btn sm ghost" ${newer ? `data-go="trends/${newer}"` : 'disabled'}>后一天 ›</button></div>`;
+    })() : ''}
     <div style="display:flex;gap:20px;align-items:flex-start">
     <div style="flex:1;min-width:0">${data ? `<div class="h2" style="margin-bottom:4px">补课清单 · ${data.items.length} 条</div><div class="small dim" style="margin-bottom:10px">补完的点「标记补完了」，以后搜热点时，没有大变化就不会再出现</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">${items}</div>` : `<div class="card"><div class="empty">${j && !j.done ? '正在搜……' : j && j.error ? '没搜成功：' + esc(j.error) : '今天的热点还没搜'}
         ${!(j && !j.done) ? '<div style="margin-top:12px"><button class="btn coral" data-act="trends-run">现在搜</button></div>' : ''}${d.latest ? `<div class="small" style="margin-top:10px"><a data-go="trends/${d.latest}">先看 ${esc(d.latest.slice(5))} 的</a></div>` : ''}</div></div>`}</div>
@@ -980,6 +985,16 @@ async function apAskClose() {  // 下播后：问要不要把这次开的软件�
     ${running.map(a => `<label class="row" style="padding:6px 0;border-bottom:1px dashed var(--line);cursor:pointer"><input type="checkbox" data-close="${a.id}" ${launched.has(a.id) ? 'checked' : ''}><span style="flex:1">${esc(a.name)}</span><span class="tiny dim">${launched.has(a.id) ? '这次开店时打开的' : '开店前就开着'}</span></label>`).join('')}
     <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn ghost" data-act="modal-close">都不关</button><button class="btn" data-act="ap-close">关掉勾上的</button></div>`);
 }
+function trCal(month) {  // 热点的月历：搜过的日子带小点
+  const days = new Set(S.trendDays || []);
+  const [y, m] = month.split('-').map(Number);
+  const first = (new Date(y, m - 1, 1).getDay() + 6) % 7, n = new Date(y, m, 0).getDate();
+  const cell = dd => { const k = `${month}-${String(dd).padStart(2, '0')}`; return days.has(k) ? `<button class="calday has ${k === S.trendDay ? 'on' : ''}" data-act="tr-calpick" data-d="${k}">${dd}<i></i></button>` : `<span class="calday">${dd}</span>`; };
+  const prev = new Date(y, m - 2, 1), next = new Date(y, m, 1), fm = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`;
+  modal(`<div class="row" style="justify-content:space-between"><button class="btn sm plain" data-act="tr-calm" data-m="${fm(prev)}">‹</button><b>${y}年${m}月</b><button class="btn sm plain" data-act="tr-calm" data-m="${fm(next)}">›</button></div>
+    <div class="calgrid">${'一二三四五六日'.split('').map(w => `<span class="tiny dim">${w}</span>`).join('')}${'<span></span>'.repeat(first)}${Array.from({length: n}, (_, i) => cell(i + 1)).join('')}</div>
+    <div class="tiny dim" style="margin-top:8px">带小点的日子搜过热点，点一下就看那天的。</div>`);
+}
 const blindRow = b => `<div class="row blind-row" style="margin-bottom:6px"><input class="input" data-f="name" value="${esc(b.name)}" placeholder="名称" style="width:150px"><input class="input" data-f="recipe" value="${esc(b.recipe)}" placeholder="配方"><input class="input" data-f="say" value="${esc(b.say)}" placeholder="老板娘的说法">
   <select class="input" data-f="kind" style="width:84px"><option ${b.kind !== '难喝' ? 'selected' : ''}>好喝</option><option ${b.kind === '难喝' ? 'selected' : ''}>难喝</option></select><button class="chip" data-act="row-del">删</button></div>`;
 const tierRow = x => `<div class="row tier-row" style="margin-bottom:6px"><input class="input" data-f="name" value="${esc(x.name)}" style="width:130px"><input class="input" data-f="min" value="${esc(x.min)}" style="width:80px"><input class="input" data-f="combo" value="${esc(x.combo)}"><button class="chip" data-act="row-del">删</button></div>`;
@@ -1035,6 +1050,9 @@ PAGES.settings = async () => {
 
 /* ============================== 点击 ============================== */
 const H = {
+  'tr-cal': () => trCal((S.trendDay || '').slice(0, 7)),
+  'tr-calm': el => trCal(el.dataset.m),
+  'tr-calpick': el => { modal(''); go('trends/' + el.dataset.d); },
   'lg-t': el => { LG.t = el.dataset.v; load(false); },
   'lg-cur': () => { LG.cur = LG.cur === 'CNY' ? 'JPY' : 'CNY'; load(false); },
   'lg-cat': el => { LG.cat = el.dataset.c; load(false); },
@@ -1330,74 +1348,3 @@ document.addEventListener('keydown', e => {
   try { S.home = await api('/api/home'); const v = await api('/api/version'); S.v = v.v; S.live = v.live; S.jobs = v.jobs || {}; } catch (e) {}
   route();
 })();
-
-/* ============================== 直播间展示图片 / 本场榜（OBS 浏览器源） ============================== */
-const OV = {};
-async function ovUpload(files) {
-  const imgs = [...files].filter(f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|bmp)$/i.test(f.name));
-  if (!imgs.length) return toast('拖进来的不是图片', true);
-  const fd = new FormData(); fd.append('file', imgs[0], imgs[0].name || '粘贴的图片.png');
-  try {
-    const j = await (await fetch('/api/ov/upload', {method: 'POST', body: fd})).json();
-    if (!j.ok) throw new Error(j.error);
-    toast('已经显示在直播画面上'); ovMount();
-  } catch (e) { toast('没显示成功：' + e.message, true); }
-}
-async function ovMount() {
-  const box = $('#ovBox'); if (!box) return;
-  let d;
-  try { d = await api('/api/ov/list'); } catch (e) { return; }
-  OV.d = d;
-  const c = d.show_cfg, s = d.show, rc = d.rank_cfg;
-  const posBtns = (cur, key, list) => list.map(([k, n]) => `<span class="chip ${cur === k ? 'on' : ''}" data-act="ov-cfg" data-k="${key}" data-v="${k}" style="cursor:pointer">${n}</span>`).join('');
-  box.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><div class="label" style="margin:0">直播间展示图片</div>
-      ${s.visible ? '<button class="btn sm coral" data-act="ov-hide">收起</button>' : '<span class="tiny dim">现在没在展示</span>'}</div>
-    <label class="drop" id="ovDrop" style="display:block;cursor:pointer;margin-top:10px">把图片拖到这里（微信里的图也行），或者复制图片后在这页按 Ctrl+V<input type="file" accept="image/*" id="ovFile" style="display:none"></label>
-    ${d.files.length ? `<div class="tplstrip">${d.files.slice(0, 12).map(f => `<div class="tplthumb ${s.visible && s.name === f ? 'on' : ''}" data-act="ov-show" data-name="${esc(f)}" title="点一下再展示">
-      <img src="/api/ov/img?name=${encodeURIComponent(f)}" loading="lazy"><button class="tpldel" data-act="ov-del" data-name="${esc(f)}" title="删掉">✕</button></div>`).join('')}</div>` : ''}
-    <div class="row wrap" style="gap:6px;margin-top:12px"><span class="small dim">位置</span>${posBtns(c.pos, 'pos', [['lt', '左上'], ['rt', '右上'], ['lb', '左下'], ['rb', '右下'], ['c', '中间']])}</div>
-    <div class="row wrap" style="gap:10px;margin-top:8px"><span class="small dim">大小</span><input type="range" min="12" max="70" value="${c.size}" data-ovsize style="width:130px"><span class="small" id="ovSizeV">${c.size}%</span>
-      <label class="small row" style="gap:4px"><input type="checkbox" data-ovframe ${c.frame ? 'checked' : ''}>白边相框</label>
-      <select class="input" data-ovauto style="width:auto;padding:3px 8px">${[[0, '不自动收起'], [10, '10 秒后收起'], [20, '20 秒后收起'], [30, '30 秒后收起'], [60, '1 分钟后收起']].map(([v, n]) => `<option value="${v}" ${+c.auto === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>`;
-  const dz = $('#ovDrop');
-  ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('on'); }));
-  dz.addEventListener('dragleave', () => dz.classList.remove('on'));
-  dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('on'); ovUpload(e.dataTransfer.files); });
-  $('#ovFile').addEventListener('change', e => ovUpload(e.target.files));
-  const urls = $('#ovUrls');
-  if (urls) {
-    const base = `http://127.0.0.1:${d.port}`;
-    urls.innerHTML = `<div class="card"><div class="label">OBS 浏览器源</div>
-      <div class="small dim" style="margin-bottom:10px">在 OBS 的「来源」里点 ＋ → 浏览器，把下面的地址贴进「URL」，宽度 1920、高度 1080，其他不用改。背景是透明的，助手开着就会显示。</div>
-      <div class="kv"><span>直播间展示图片</span><span class="row"><code class="small">${base}/overlay/show</code><button class="btn sm ghost" data-act="copy" data-text="${base}/overlay/show">复制</button></span></div>
-      <div class="kv"><span>本场榜（这一场谁送得最多）</span><span class="row"><code class="small">${base}/overlay/rank</code><button class="btn sm ghost" data-act="copy" data-text="${base}/overlay/rank">复制</button></span></div>
-      <div class="row wrap" style="gap:8px;margin-top:10px"><span class="small dim">本场榜：</span><input class="input" data-rk="title" value="${esc(rc.title)}" style="width:120px" placeholder="标题">
-        <select class="input" data-rk="n" style="width:auto">${[3, 5, 8, 10].map(n => `<option value="${n}" ${+rc.n === n ? 'selected' : ''}>前 ${n} 名</option>`).join('')}</select>
-        <label class="small row" style="gap:4px"><input type="checkbox" data-rk="money" ${rc.money ? 'checked' : ''}>显示金额</label>
-        ${posBtns(rc.theme, 'r_theme', [['dark', '深色'], ['light', '浅色']])}${posBtns(rc.pos, 'r_pos', [['lt', '左上'], ['rt', '右上'], ['lb', '左下'], ['rb', '右下']])}</div>
-      <div class="tiny dim" style="margin-top:6px">还没人送礼的时候本场榜不显示。测试模式送的测试礼物也会上榜，方便你在 OBS 里看效果。</div></div>`;
-  }
-}
-const ovSet = (kind, cfg) => api('/api/ov', {act: kind, cfg}).then(ovMount).catch(() => {});
-Object.assign(H, {
-  'ov-hide': async () => { await api('/api/ov', {act: 'hide'}); ovMount(); },
-  'ov-show': async (el, e) => { if (e && e.target.closest('.tpldel')) return; await api('/api/ov', {act: 'show', name: el.dataset.name}); toast('已经显示在直播画面上'); ovMount(); },
-  'ov-del': async el => { await api('/api/ov', {act: 'delete', name: el.dataset.name}); ovMount(); },
-  'ov-cfg': el => {
-    const k = el.dataset.k, v = el.dataset.v;
-    if (k.startsWith('r_')) ovSet('rank_cfg', {[k.slice(2)]: v}); else ovSet('show_cfg', {[k]: v});
-  },
-});
-document.addEventListener('change', e => {
-  const t = e.target;
-  if (t.dataset.ovsize !== undefined) ovSet('show_cfg', {size: +t.value});
-  if (t.dataset.ovframe !== undefined) ovSet('show_cfg', {frame: t.checked});
-  if (t.dataset.ovauto !== undefined) ovSet('show_cfg', {auto: +t.value});
-  if (t.dataset.rk) ovSet('rank_cfg', {[t.dataset.rk]: t.type === 'checkbox' ? t.checked : t.dataset.rk === 'n' ? +t.value : t.value});
-});
-document.addEventListener('input', e => { if (e.target.dataset.ovsize !== undefined && $('#ovSizeV')) $('#ovSizeV').textContent = e.target.value + '%'; });
-document.addEventListener('paste', e => {  // 开播页：复制了图片，按 Ctrl+V 就展示
-  if (S.page !== 'live' || !$('#ovBox')) return;
-  const files = [...(e.clipboardData?.files || [])];
-  if (files.length) { e.preventDefault(); ovUpload(files); }
-});
