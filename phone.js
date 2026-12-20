@@ -77,8 +77,8 @@ function planTexts(plan) {
   return out;
 }
 function menuItem(d) {
-  return {name: (d.name || '').trim(), jp: d.jp || '', tier: d.tier, cat: d.cat || '', origin: d.origin || '', unit: d.unit || '',
-    recipe: d.recipe || '', say: d.say || '', status: d.status || '上架'};
+  return {name: (d.name || '').trim(), box: d.box, cat: d.cat === '吃的' ? '吃的' : '饮料', weird: d.weird || '正常',
+    origin: d.origin === '中' ? '中' : '日', tip: d.tip || '', status: d.status || '上架'};
 }
 
 const PATCH = [
@@ -158,7 +158,7 @@ const PATCH = [
     if (b.action === 'purge') mn.items = mn.items.filter(x => !(x.name === b.name && x.status === '下架'));
     if (b.action === 'section') {
       const v = b.value;
-      if (b.sec === 'tiers') mn.tiers = v.filter(t => t.name).map(t => ({name: t.name.trim(), min: parseFloat(t.min) || 0, combo: t.combo || ''}));
+      if (b.sec === 'tiers') mn.tiers = v.filter(t => t.name).map(t => ({name: t.name.trim(), battery: parseFloat(t.battery) || 0, keys: t.keys || t.name.trim()}));
       if (b.sec === 'lines') mn.lines = Object.fromEntries(Object.entries(v).filter(([, x]) => x));
       if (b.sec === 'blind') mn.blind = v.filter(x => x.name).map(x => ({name: x.name, recipe: x.recipe || '', say: x.say || '', kind: x.kind === '难喝' ? '难喝' : '好喝'}));
       if (b.sec === 'jars') mn.jars = Object.fromEntries(Object.entries(v).map(([lv, j]) => [lv, {name: j.name || '', box: j.box || '', uses: (j.uses || '').split(/[、,，\n]/).map(s => s.trim()).filter(Boolean).join('、')}]));

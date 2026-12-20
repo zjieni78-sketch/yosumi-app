@@ -583,7 +583,7 @@ function lvSide(d) {
       ${(r.asks || []).map(a => `<div class="row small" style="color:var(--navy)">下次问：${esc(a.text)}${a.id ? `<button class="chip green" data-act="ask-done" data-id="${a.id}">问过了</button>` : ''}</div>`).join('')}</div>`).join('') || '<div class="small dim">还没有提醒</div>';
   const testPanel = d.test ? `<div class="card mint"><div class="label" style="color:#6f8a66">测试（不会记进观众档案）</div>
       <div class="row"><input class="input" id="tName" value="${esc(S.tName || '阿猫')}" style="width:100px"><span>¥</span><input class="input" id="tAmt" value="${esc(S.tAmt || '30')}" style="width:70px"><button class="btn sm" data-act="t" data-t="gift">送礼</button></div>
-      <div class="row wrap" style="margin-top:8px">${[['free', '免费礼物'], ['blind1', '盲盒×1'], ['blind5', '盲盒×5'], ['sc', 'SC'], ['g3', '上舰·舰长'], ['g2', '上舰·提督'], ['g1', '上舰·总督'], ['visit', '存罐客回店'], ['enter', '老客进店'], ['cold', '冷场']].map(([k, n]) => `<button class="chip navy" data-act="t" data-t="${k}">${n}</button>`).join('')}</div>
+      <div class="row wrap" style="margin-top:8px">${[['free', '免费礼物'], ['blind幸运', '幸运盲盒'], ['blind心动', '心动盲盒'], ['blind才艺', '才艺盲盒'], ['blind限定', '限定盲盒'], ['sc', 'SC'], ['g3', '上舰·舰长'], ['g2', '上舰·提督'], ['g1', '上舰·总督'], ['visit', '存罐客回店'], ['enter', '老客进店'], ['cold', '冷场']].map(([k, n]) => `<button class="chip navy" data-act="t" data-t="${k}">${n}</button>`).join('')}</div>
       <div class="row" style="margin-top:8px"><input class="input" id="tDm" placeholder="发一条弹幕（比如：我初二）"><button class="btn sm ghost" data-act="t" data-t="danmaku">发送</button></div></div>` : '';
   return `<div class="card sky"><div class="label" style="color:#7d8aa3">话题</div><div class="h2" style="font-size:19px">${esc(d.topic || '话题库空了')}</div>
       <div class="row" style="margin-top:8px">${d.topic ? ((d.topics_used || []).includes(d.topic) ? '<span class="chip green">✓ 正在聊</span>' : `<button class="btn sm" data-act="topic-use" data-t="${esc(d.topic)}">就聊这个</button>`) : ''}<button class="btn sm ghost" data-act="topic-next">换一个</button></div>
@@ -918,25 +918,23 @@ AFTER.viewers = () => {
 PAGES.menu = async () => {
   const m = S.data.menu = await api('/api/menu');
   const topicsOnly = S.page === 'topics';
-  const tabs = [...m.tiers.map(t => t.name), '盲盒', '存罐', '台词', '档位', '下架区'];
+  const tabs = [...m.tiers.map(t => t.name + '盲盒'), '存罐', '台词', '档位', '下架区'];
   if (!tabs.includes(S.menuTab)) S.menuTab = tabs[0];
   const t = topicsOnly ? '话题库' : S.menuTab;
   let body = '';
-  const items = m.items.filter(x => (t === '下架区' ? x.status === '下架' : x.tier === t && x.status !== '下架'));
-  if (m.tiers.some(x => x.name === t) || t === '下架区') {
-    const tier = m.tiers.find(x => x.name === t);
-    body = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><div><b style="font-size:17px">${esc(t)}</b><span class="small dim" style="margin-left:8px">${tier ? `${tier.min} 元起 · 每次出：${esc(tier.combo)} · ${items.length} 样` : '下架的东西不会被抽到，可以恢复'}</span></div>
-        ${tier ? `<button class="btn sm" data-act="m-new">＋ 加一样</button>` : ''}</div>
-      <div class="mgrid">
-      ${items.map(x => `<div class="mcard"><div class="tiny dim">${esc([x.cat, x.origin, x.unit || m.units[x.cat] || ''].filter(Boolean).join(' · '))}</div>
-          <div class="mname">${esc(x.name)}</div>${x.jp ? `<div class="small dim">${esc(x.jp)}</div>` : ''}
-        ${x.recipe ? `<div class="tiny" style="color:var(--sub);margin-top:3px">${esc(x.recipe)}</div>` : ''}${x.say ? `<div class="tiny" style="color:var(--navy);margin-top:2px">${esc(x.say)}</div>` : ''}
+  const tier = m.tiers.find(x => x.name + '盲盒' === t);
+  if (tier || t === '下架区') {
+    const items = m.items.filter(x => (t === '下架区' ? x.status === '下架' : x.box === tier.name && x.status !== '下架'));
+    const card = x => `<div class="mcard"><div class="tiny dim">${esc(x.cat)} · ${x.origin === '中' ? '中式 ★' : '日式'}${t === '下架区' ? ' · ' + esc(x.box) + '盲盒' : ''}</div>
+        <div class="mname">${esc(x.name)}</div>${x.tip ? `<div class="tiny" style="color:var(--navy);margin-top:2px">${esc(x.tip)}</div>` : ''}
         <div class="mbtns">${t === '下架区' ? `<button class="chip green" data-act="m-status" data-n="${esc(x.name)}" data-s="上架">恢复</button><button class="chip" data-act="m-purge" data-n="${esc(x.name)}">彻底删除</button>`
-          : `<button class="chip navy" data-act="m-edit" data-n="${esc(x.name)}">改</button><button class="chip" data-act="m-status" data-n="${esc(x.name)}" data-s="下架">下架</button>`}</div></div>`).join('') || '<div class="small dim">这里还是空的</div>'}</div>`;
-  } else if (t === '盲盒') {
-    body = `<div class="small dim" style="margin-bottom:8px">送 1 个盲盒出 1 杯特调；送多个出 1 杯特调 + 一样按总价值挑的菜。“好喝”大约六成，“难喝”大约四成。</div>
-      <div id="blindRows">${m.blind.map(b => blindRow(b)).join('')}</div>
-      <div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="blind-add">＋ 加一杯</button><button class="btn sm" data-act="blind-save">保存盲盒</button></div>`;
+          : `<button class="chip navy" data-act="m-edit" data-n="${esc(x.name)}">改</button><button class="chip" data-act="m-status" data-n="${esc(x.name)}" data-s="下架">下架</button>`}</div></div>`;
+    const cnt = w => items.filter(x => x.weird === w).length;
+    body = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><div><b style="font-size:17px">${esc(t)}</b><span class="small dim" style="margin-left:8px">${tier ? `${tier.battery ? tier.battery + ' 电池 · ' : ''}${items.length} 样（饮料 ${items.filter(x => x.cat === '饮料').length} · 吃的 ${items.filter(x => x.cat === '吃的').length}）` : '下架的东西不会被抽到，可以恢复'}</span></div>
+        ${tier ? `<button class="btn sm" data-act="m-new">＋ 加一样</button>` : ''}</div>
+      ${tier ? `<div class="small dim" style="margin-bottom:10px">有人送这一档的盲盒，悬浮窗会从这里挑 3 个（很怪、有点怪、正常各一个）给你选，不看开出了什么礼物。</div>` : ''}
+      ${t === '下架区' ? `<div class="mgrid">${items.map(card).join('') || '<div class="small dim">这里还是空的</div>'}</div>`
+        : m.weird.map(w => `<div class="label" style="margin:14px 0 6px">${w} · ${cnt(w)} 样</div><div class="mgrid">${items.filter(x => x.weird === w).map(card).join('') || '<div class="small dim">还没有</div>'}</div>`).join('')}`;
   } else if (t === '存罐') {
     body = `<div class="small dim" style="margin-bottom:8px">上舰的客人存一罐，每个营业日第一次进店随机出一种吃法。吃法要写成能接在“今天给你……吧”后面的样子，用顿号隔开。</div>
       ${['舰长', '提督', '总督'].map(lv => { const j = m.jars[lv] || {}; return `<div class="card" style="margin-bottom:10px;padding:14px 16px"><b>${lv}</b>
@@ -944,7 +942,7 @@ PAGES.menu = async () => {
         <textarea class="input" id="jar_${lv}_uses" rows="2" style="margin-top:6px">${esc(j.uses)}</textarea></div>`; }).join('')}
       <button class="btn sm" data-act="jars-save">保存存罐</button>`;
   } else if (t === '台词') {
-    body = `<div class="small dim" style="margin-bottom:8px">可以用：{名字} {菜} {一份}（会变成“一杯”“一碟”……） {说法} {菜2} {罐子} {吃法}</div>
+    body = `<div class="small dim" style="margin-bottom:8px">可以用：{名字} {菜}（盲盒出的那样） {盲盒}（比如“心动盲盒”） {礼物} {一份}（一杯 / 一份） {罐子} {吃法}</div>
       ${Object.entries(m.lines).map(([k, v]) => `<div style="margin-bottom:10px"><div class="row"><b class="small">${esc(k)}</b><span class="tiny dim">${esc(m.line_help[k] || '')}</span></div>
         <textarea class="input" data-line="${esc(k)}" rows="2">${esc(v)}</textarea></div>`).join('')}<button class="btn sm" data-act="lines-save">保存台词</button>`;
   } else if (t === '话题库') {
@@ -957,7 +955,8 @@ PAGES.menu = async () => {
       ${L.used.length ? `<div class="label" style="margin-top:16px">聊过的</div><div class="col" style="gap:6px">${L.used.map(x => `<div class="list-row" style="opacity:.6"><span class="mk on">✓</span><span style="flex:1;text-decoration:line-through">${esc(x.topic)}</span><span class="small dim">${esc(x.when)} 聊过 · ${esc(x.back)} 回来</span><button class="chip" data-act="topic-del" data-t="${esc(x.topic)}">删</button></div>`).join('')}</div>` : ''}
       <div class="row" style="margin-top:14px"><input class="input" id="topicAdd" placeholder="想自己加也可以：写一个话题，按回车"><button class="btn sm ghost" data-act="topic-add">加上</button></div>`;
   } else if (t === '档位') {
-    body = `<div class="small dim" style="margin-bottom:8px">起始金额是“含”：比如小菜 1，就是 1 元（含）以上进小菜档。每次出的候选按类别写，用逗号隔开。</div>
+    body = `<div class="small dim" style="margin-bottom:8px">B站的盲盒礼物名里有「认的名字」就算这一档；名字认不出来时按价格算（1 元 = 10 电池，电池填 0 的只认名字）。</div>
+      <div class="row tiny dim" style="margin-bottom:4px"><span style="width:110px">盲盒</span><span style="width:90px">电池</span><span>认的名字（逗号隔开）</span></div>
       <div id="tierRows">${m.tiers.map(x => tierRow(x)).join('')}</div>
       <div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="tier-add">＋ 加一档</button><button class="btn sm" data-act="tiers-save">保存档位</button></div>`;
   }
@@ -967,7 +966,7 @@ PAGES.menu = async () => {
     ${topicsOnly ? `<div class="card" style="max-width:980px">${body}</div>` : ''}<div style="display:${topicsOnly ? 'none' : 'flex'};gap:22px;align-items:flex-start"><div class="card" style="flex:1;min-width:0">${topicsOnly ? '' : body}</div>
     <div class="col sticky-side" style="width:300px;flex:none"><div class="card sky"><div class="label" style="color:#7d8aa3">试一下</div>
       <div class="row"><span>¥</span><input class="input" id="tryAmt" value="${esc(S.tryAmt || '66')}"><button class="btn sm" data-act="try" data-k="gift">模拟送礼</button></div>
-      <div class="row wrap" style="margin-top:8px">${[['blind1', '盲盒×1'], ['blind5', '盲盒×5'], ['guard', '上舰'], ['renew', '续舰'], ['visit', '存罐客回店']].map(([k, n]) => `<button class="chip navy" data-act="try" data-k="${k}">${n}</button>`).join('')}</div>
+      <div class="row wrap" style="margin-top:8px">${[['blind幸运', '幸运盲盒'], ['blind心动', '心动盲盒'], ['blind才艺', '才艺盲盒'], ['blind限定', '限定盲盒'], ['guard', '上舰'], ['renew', '续舰'], ['visit', '存罐客回店']].map(([k, n]) => `<button class="chip navy" data-act="try" data-k="${k}">${n}</button>`).join('')}</div>
       <div id="tryOut" style="margin-top:10px">${S.tryOut || ''}</div></div></div></div>`;
 };
 PAGES.topics = () => PAGES.menu();
@@ -1002,22 +1001,17 @@ function trCal(month) {  // 热点的月历：搜过的日子带小点
     <div class="calgrid">${'一二三四五六日'.split('').map(w => `<span class="tiny dim">${w}</span>`).join('')}${'<span></span>'.repeat(first)}${Array.from({length: n}, (_, i) => cell(i + 1)).join('')}</div>
     <div class="tiny dim" style="margin-top:8px">带小点的日子搜过热点，点一下就看那天的。</div>`);
 }
-const blindRow = b => `<div class="row blind-row" style="margin-bottom:6px"><input class="input" data-f="name" value="${esc(b.name)}" placeholder="名称" style="width:150px"><input class="input" data-f="recipe" value="${esc(b.recipe)}" placeholder="配方"><input class="input" data-f="say" value="${esc(b.say)}" placeholder="老板娘的说法">
-  <select class="input" data-f="kind" style="width:84px"><option ${b.kind !== '难喝' ? 'selected' : ''}>好喝</option><option ${b.kind === '难喝' ? 'selected' : ''}>难喝</option></select><button class="chip" data-act="row-del">删</button></div>`;
-const tierRow = x => `<div class="row tier-row" style="margin-bottom:6px"><input class="input" data-f="name" value="${esc(x.name)}" style="width:130px"><input class="input" data-f="min" value="${esc(x.min)}" style="width:80px"><input class="input" data-f="combo" value="${esc(x.combo)}"><button class="chip" data-act="row-del">删</button></div>`;
+const tierRow = x => `<div class="row tier-row" style="margin-bottom:6px"><input class="input" data-f="name" value="${esc(x.name)}" style="width:110px"><input class="input" data-f="battery" value="${esc(x.battery)}" style="width:90px"><input class="input" data-f="keys" value="${esc(x.keys)}"><button class="chip" data-act="row-del">删</button></div>`;
 function itemModal(x) {
-  const m = S.data.menu;
-  x = x || {name: '', jp: '', tier: S.menuTab, cat: '', origin: '', unit: '', recipe: '', say: ''};
-  const cats = [...new Set(m.items.map(i => i.cat).concat(Object.keys(m.units)))];
+  const m = S.data.menu, cur = m.tiers.find(t => t.name + '盲盒' === S.menuTab);
+  x = x || {name: '', box: cur ? cur.name : m.tiers[0].name, cat: '饮料', weird: '正常', origin: '日', tip: ''};
+  const sel = (id, opts, v) => `<select class="input" id="${id}">${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   modal(`<div class="h2">${x.name ? '修改' : '加一样'}</div>
     <div class="col" style="gap:8px;margin-top:12px">
-    <div class="row"><input class="input" id="fi_name" value="${esc(x.name)}" placeholder="名称（必填）"><input class="input" id="fi_jp" value="${esc(x.jp)}" placeholder="日文名（可空）"></div>
-    <div class="row"><select class="input" id="fi_tier">${m.tiers.map(t => `<option ${t.name === x.tier ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
-      <input class="input" id="fi_cat" list="catList" value="${esc(x.cat)}" placeholder="类别"><datalist id="catList">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></div>
-    <div class="row"><select class="input" id="fi_origin"><option value="" ${!x.origin ? 'selected' : ''}>中/日：不分</option><option ${x.origin === '中' ? 'selected' : ''}>中</option><option ${x.origin === '日' ? 'selected' : ''}>日</option></select>
-      <input class="input" id="fi_unit" value="${esc(x.unit)}" placeholder="量词（空 = 按类别默认）"></div>
-    <input class="input" id="fi_recipe" value="${esc(x.recipe)}" placeholder="配方 / 说明（可空）">
-    <input class="input" id="fi_say" value="${esc(x.say)}" placeholder="说法（念完名字后可以接的一句，可空）">
+    <input class="input" id="fi_name" value="${esc(x.name)}" placeholder="名称（必填，不带“酒”字）">
+    <div class="row">${sel('fi_box', m.tiers.map(t => t.name), x.box)}${sel('fi_cat', ['饮料', '吃的'], x.cat)}</div>
+    <div class="row">${sel('fi_weird', m.weird, x.weird)}<select class="input" id="fi_origin"><option value="日" ${x.origin !== '中' ? 'selected' : ''}>日式</option><option value="中" ${x.origin === '中' ? 'selected' : ''}>中式 / 中日结合 ★</option></select></div>
+    <input class="input" id="fi_tip" value="${esc(x.tip)}" placeholder="小提示（可空：在哪部动漫见过、日本人怎么吃……）">
     <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn plain" data-act="modal-close">取消</button><button class="btn" data-act="m-save" data-old="${esc(x.name)}">保存</button></div></div>`);
 }
 
@@ -1254,7 +1248,7 @@ const H = {
     const k = el.dataset.t;
     const body = {name, amount};
     if (k === 'gift') body.type = 'gift';
-    else if (k.startsWith('blind')) Object.assign(body, {type: 'blind', num: +k.slice(5), amount: 1.5});
+    else if (k.startsWith('blind')) Object.assign(body, {type: 'blind', box: k.slice(5), num: 1, amount: {幸运: 5, 心动: 15, 才艺: 25, 限定: 5}[k.slice(5)] || 5});
     else if (/^g\d$/.test(k)) Object.assign(body, {type: 'guard', level: +k[1]});
     else if (k === 'danmaku') Object.assign(body, {type: 'danmaku', message: $('#tDm').value});
     else body.type = k;
@@ -1304,15 +1298,13 @@ const H = {
   'm-edit': el => itemModal(S.data.menu.items.find(x => x.name === el.dataset.n)),
   'm-save': async el => {
     const g = k => $('#fi_' + k).value.trim();
-    const data = {name: g('name'), jp: g('jp'), tier: g('tier'), cat: g('cat'), origin: g('origin'), unit: g('unit'), recipe: g('recipe'), say: g('say'), status: '上架'};
+    const data = {name: g('name'), box: g('box'), cat: g('cat'), weird: g('weird'), origin: g('origin'), tip: g('tip'), status: '上架'};
     if (await act(() => api('/api/menu', {action: 'item', data, old: el.dataset.old || null}), '保存了')) { modal(''); load(false); }
   },
   'm-status': async el => { await act(() => api('/api/menu', {action: 'status', name: el.dataset.n, status: el.dataset.s}), el.dataset.s === '下架' ? '已下架（在“下架区”能恢复）' : '已恢复'); load(false); },
   'm-purge': async el => { if (!confirm('彻底删除「' + el.dataset.n + '」？')) return; await act(() => api('/api/menu', {action: 'purge', name: el.dataset.n})); load(false); },
   'row-del': el => el.closest('.row').remove(),
-  'blind-add': () => $('#blindRows').insertAdjacentHTML('beforeend', blindRow({name: '', recipe: '', say: '', kind: '好喝'})),
-  'tier-add': () => $('#tierRows').insertAdjacentHTML('beforeend', tierRow({name: '', min: '', combo: ''})),
-  'blind-save': async () => { const v = [...document.querySelectorAll('.blind-row')].map(r => Object.fromEntries([...r.querySelectorAll('[data-f]')].map(i => [i.dataset.f, i.value.trim()]))); await act(() => api('/api/menu', {action: 'section', sec: 'blind', value: v}), '盲盒已保存'); load(false); },
+  'tier-add': () => $('#tierRows').insertAdjacentHTML('beforeend', tierRow({name: '', battery: '', keys: ''})),
   'tiers-save': async () => { const v = [...document.querySelectorAll('.tier-row')].map(r => Object.fromEntries([...r.querySelectorAll('[data-f]')].map(i => [i.dataset.f, i.value.trim()]))); await act(() => api('/api/menu', {action: 'section', sec: 'tiers', value: v}), '档位已保存'); load(false); },
   'jars-save': async () => { const v = {}; ['舰长', '提督', '总督'].forEach(lv => v[lv] = {name: $(`#jar_${lv}_name`).value, box: $(`#jar_${lv}_box`).value, uses: $(`#jar_${lv}_uses`).value}); await act(() => api('/api/menu', {action: 'section', sec: 'jars', value: v}), '存罐已保存'); load(false); },
   'lines-save': async () => { const v = {}; document.querySelectorAll('[data-line]').forEach(t => v[t.dataset.line] = t.value); await act(() => api('/api/menu', {action: 'section', sec: 'lines', value: v}), '台词已保存'); load(false); },
@@ -1322,7 +1314,7 @@ const H = {
   'try': async el => {
     const k = el.dataset.k; S.tryAmt = $('#tryAmt').value;
     const body = {action: 'try', amount: S.tryAmt};
-    if (k.startsWith('blind')) Object.assign(body, {kind: 'blind', num: +k.slice(5), amount: 1.5});
+    if (k.startsWith('blind')) Object.assign(body, {kind: 'blind', box: k.slice(5)});
     else if (k !== 'gift') Object.assign(body, {kind: k, level: 3});
     const r = await act(() => api('/api/menu', body));
     if (r) { S.tryOut = `<div class="small dim">${esc(r.tier)}</div>` + r.options.map(o => `<div class="gcard" style="margin-top:6px"><b>${esc(o.label)}</b>${o.say ? `<div class="tiny dim">${esc(o.say)}</div>` : ''}<div class="line">${esc(o.line)}</div></div>`).join(''); $('#tryOut').innerHTML = S.tryOut; }

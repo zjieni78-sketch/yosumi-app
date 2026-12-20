@@ -1,5 +1,5 @@
-/* 夜栖 · 手机网页离线缓存（版本 f42541daeb） */
-const CACHE = 'yosumi-f42541daeb';
+/* 夜栖 · 手机网页离线缓存（版本 cabaa32b7e） */
+const CACHE = 'yosumi-cabaa32b7e';
 const SHELL = ["./", "index.html", "phone.js", "phone-after.js", "app.js", "style.css", "fonts/fonts.css", "manifest.webmanifest", "icon-192.png", "apple-touch-icon.png"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

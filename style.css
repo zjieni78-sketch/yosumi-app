@@ -117,8 +117,8 @@ table.t tr.off td{opacity:.5}
 video{max-width:100%;border-radius:10px;background:#000}
 
 .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.mcard{background:rgba(255,255,255,.8);border:1px solid var(--line2);border-radius:12px;padding:12px 14px 40px;position:relative;aspect-ratio:1/1;overflow:hidden;display:flex;flex-direction:column;gap:2px}
-.mcard .mname{font-size:19px;font-weight:700;line-height:1.35;margin-top:4px}
+.mcard{background:rgba(255,255,255,.8);border:1px solid var(--line2);border-radius:12px;padding:12px 14px 40px;position:relative;min-height:96px;overflow:hidden;display:flex;flex-direction:column;gap:2px}
+.mcard .mname{font-size:17px;font-weight:700;line-height:1.35;margin-top:4px}
 .mcard .mbtns{position:absolute;left:10px;right:10px;bottom:8px;display:flex;gap:4px;justify-content:flex-end;opacity:0;transition:opacity .15s}
 .mcard:hover .mbtns{opacity:1}
 
