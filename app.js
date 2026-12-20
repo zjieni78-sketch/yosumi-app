@@ -547,21 +547,25 @@ function apCheck(h) {
     <div class="kv"><span>今晚聊什么</span>${(h.plans || []).length ? `<span>${esc(h.plans.map(p => p.title).join('、'))}</span>` : '<a data-go="prep">还没定</a>'}</div>
     <div class="kv"><span>话题库</span><span>${(h.topics_left || {}).left ?? '—'} 个没聊过</span></div>
     <div class="kv"><span>今日故事</span>${h.story ? (h.story_seen ? '<span style="color:var(--green)">看过了</span>' : '<a data-go="story">写好了，还没看</a>') : '<span class="dim">还没有</span>'}</div>
+    ${AP.blind ? `<div class="kv"><span>今天盲盒出杯</span><span>${blindToggle(AP.blind)}</span></div>` : ''}
     ${AP.guards && AP.guards.soon ? `<div class="kv"><span>舰长快到期</span><a data-go="guards" style="color:var(--coral-d)">${AP.guards.current.filter(x => x.left <= 7).map(x => esc(x.call) + (x.left ? `（${x.left}天）` : '（今天）')).join('、')}</a></div>` : ''}
     ${(h.unthanked || []).length ? `<div class="kv"><span>上次没谢到的</span><a data-go="today" style="color:var(--coral-d)">${h.unthanked.length} 位</a></div>` : ''}</div>`;
 }
 
+function blindToggle(b) {  // 今天开不开盲盒出杯（周五默认开）
+  return `<b style="color:${b.on ? 'var(--green)' : 'var(--sub)'}">${b.on ? '开' : '关'}</b> <a class="small" data-act="blind-mode" data-on="${b.on ? 0 : 1}">${b.on ? '关掉' : '打开'}</a><span class="tiny dim" style="margin-left:6px">${b.manual ? '今天手动切过' : b.friday ? '周五默认开' : '不是周五，默认关'}</span>`;
+}
 let LV = {sid: 0, after: 0, sigCards: '', sigSide: '', drawer: null, userScrollAt: 0, unseen: 0};
 const lvCardHtml = c => `<div class="gcard ${c.done ? 'done' : ''} k-${/SC/.test(c.scene) ? 'sc' : /舰|存罐/.test(c.scene) ? 'gd' : 'gf'}">
     <div class="row" style="justify-content:space-between"><div><b class="who" data-act="who" data-oid="${esc(c.open_id)}">${esc(c.call)}</b>${c.call !== c.name ? `<span class="sumi">（${esc(c.name)}）</span>` : ''}
       ${c.age ? `<span class="tiny dim">${esc(c.age)}</span>` : ''}${c.test ? '<span class="chip" style="font-size:10px;padding:0 6px;margin-left:4px">测试</span>' : ''}</div>
       <span class="small dim">${esc(c.time)} · ${esc(c.label)}${c.yuan ? ' · ¥' + c.yuan : ''}${c.combo ? ' · 连击中' : ''}</span></div>
-    ${c.message ? `<div class="small" style="margin-top:4px">“${esc(c.message)}”</div>` : ''}
+    ${c.message ? `<div class="small" style="margin-top:4px">“${esc(c.message)}”</div>` : ''}${c.note ? `<div class="small" style="margin-top:4px;color:var(--coral-d)">★ ${esc(c.note)}</div>` : ''}
     ${c.done ? '' : c.options.map((o, i) => `<button class="opt ${c.sel === i ? 'sel' : ''}" data-act="thank" data-card="${c.id}" data-idx="${i}">
       ${esc(o.label)}${o.jp ? `<span class="sumi">${esc(o.jp)}</span>` : ''}${o.say ? `<div class="tiny dim">${esc(o.say)}</div>` : ''}${o.recipe ? `<div class="tiny dim">${esc(o.recipe)}</div>` : ''}</button>`).join('')}
     ${c.done ? '' : `<div class="line" data-act="copy" data-text="${esc((c.options[c.sel ?? 0] || {}).line)}">${esc((c.options[c.sel ?? 0] || {}).line)}</div>`}
     <div class="row" style="margin-top:6px;justify-content:flex-end">${c.done ? `<span class="small" style="color:var(--green)">済 · ${esc((c.options[c.sel] || {}).label || '已感谢')}</span><button class="chip" data-act="unthank" data-card="${c.id}">撤销</button>`
-      : `<button class="chip" data-act="reroll" data-card="${c.id}">换一批</button>`}</div></div>`;
+      : c.tier !== '礼物' ? `<button class="chip" data-act="reroll" data-card="${c.id}">换一个</button>` : ''}</div></div>`;
 function lvCards(d) {
   const cards = d.cards || [];
   const open = cards.filter(c => !c.done), done = cards.filter(c => c.done);
@@ -583,11 +587,12 @@ function lvSide(d) {
       ${(r.asks || []).map(a => `<div class="row small" style="color:var(--navy)">下次问：${esc(a.text)}${a.id ? `<button class="chip green" data-act="ask-done" data-id="${a.id}">问过了</button>` : ''}</div>`).join('')}</div>`).join('') || '<div class="small dim">还没有提醒</div>';
   const testPanel = d.test ? `<div class="card mint"><div class="label" style="color:#6f8a66">测试（不会记进观众档案）</div>
       <div class="row"><input class="input" id="tName" value="${esc(S.tName || '阿猫')}" style="width:100px"><span>¥</span><input class="input" id="tAmt" value="${esc(S.tAmt || '30')}" style="width:70px"><button class="btn sm" data-act="t" data-t="gift">送礼</button></div>
-      <div class="row wrap" style="margin-top:8px">${[['free', '免费礼物'], ['blind幸运', '幸运盲盒'], ['blind心动', '心动盲盒'], ['blind才艺', '才艺盲盒'], ['blind限定', '限定盲盒'], ['sc', 'SC'], ['g3', '上舰·舰长'], ['g2', '上舰·提督'], ['g1', '上舰·总督'], ['visit', '存罐客回店'], ['enter', '老客进店'], ['cold', '冷场']].map(([k, n]) => `<button class="chip navy" data-act="t" data-t="${k}">${n}</button>`).join('')}</div>
+      <div class="row wrap" style="margin-top:8px">${[['free', '免费礼物'], ['blind幸运', '幸运盲盒'], ['blind心动', '心动盲盒'], ['blind才艺', '才艺盲盒'], ['blind限定', '限定盲盒'], ['blind幸运x3', '幸运×3'], ['blind心动x3', '心动×3'], ['blind才艺x3', '才艺×3'], ['blind心动x10', '心动×10'], ['blind才艺x10', '才艺×10'], ['sc', 'SC'], ['g3', '上舰·舰长'], ['g2', '上舰·提督'], ['g1', '上舰·总督'], ['visit', '存罐客回店'], ['enter', '老客进店'], ['cold', '冷场']].map(([k, n]) => `<button class="chip navy" data-act="t" data-t="${k}">${n}</button>`).join('')}</div>
       <div class="row" style="margin-top:8px"><input class="input" id="tDm" placeholder="发一条弹幕（比如：我初二）"><button class="btn sm ghost" data-act="t" data-t="danmaku">发送</button></div></div>` : '';
   return `<div class="card sky"><div class="label" style="color:#7d8aa3">话题</div><div class="h2" style="font-size:19px">${esc(d.topic || '话题库空了')}</div>
       <div class="row" style="margin-top:8px">${d.topic ? ((d.topics_used || []).includes(d.topic) ? '<span class="chip green">✓ 正在聊</span>' : `<button class="btn sm" data-act="topic-use" data-t="${esc(d.topic)}">就聊这个</button>`) : ''}<button class="btn sm ghost" data-act="topic-next">换一个</button></div>
       ${(d.topics_used || []).length ? `<div class="small dim" style="margin-top:8px">今天聊过：${d.topics_used.map(t => `${esc(t)} <a data-act="topic-undo" data-t="${esc(t)}">撤销</a>`).join('、')}</div>` : ''}</div>
+    <div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between"><span class="label" style="margin:0">今天盲盒出杯</span><span>${d.blind ? blindToggle(d.blind) : ''}</span></div></div>
     ${cupCard(d)}<div class="card"><div class="label">提醒</div>${rem}</div>${testPanel}`;
 }
 function lvHead(d) {
@@ -601,8 +606,8 @@ function lvHead(d) {
 PAGES.live = async () => {
   const d = await api('/api/live');
   if (!d.live) {
-    const [h, gd] = await Promise.all([S.home ? Promise.resolve(S.home) : api('/api/home'), api('/api/x/guards').catch(() => null), apLoad()]);
-    AP.guards = gd;
+    const [h, gd, bm] = await Promise.all([S.home ? Promise.resolve(S.home) : api('/api/home'), api('/api/x/guards').catch(() => null), api('/api/blind_mode').catch(() => null), apLoad()]);
+    AP.guards = gd; AP.blind = bm;
     return `<div class="page-h">${dateHead('选好这次要开的软件，点「开店」就一起打开，同时连上B站直播间、打开悬浮面板', 'Open')}</div>
       ${apHero()}
       <div style="display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;margin-top:22px;align-items:start">${apPanel()}${apCheck(h)}</div>
@@ -918,11 +923,12 @@ AFTER.viewers = () => {
 PAGES.menu = async () => {
   const m = S.data.menu = await api('/api/menu');
   const topicsOnly = S.page === 'topics';
-  const tabs = [...m.tiers.map(t => t.name + '盲盒'), '存罐', '台词', '档位', '下架区'];
+  const tabName = t => t.name.endsWith('菜单') ? t.name : t.name + '盲盒';
+  const tabs = [...m.tiers.map(tabName), '存罐', '台词', '档位', '下架区'];
   if (!tabs.includes(S.menuTab)) S.menuTab = tabs[0];
   const t = topicsOnly ? '话题库' : S.menuTab;
   let body = '';
-  const tier = m.tiers.find(x => x.name + '盲盒' === t);
+  const tier = m.tiers.find(x => tabName(x) === t);
   if (tier || t === '下架区') {
     const items = m.items.filter(x => (t === '下架区' ? x.status === '下架' : x.box === tier.name && x.status !== '下架'));
     const card = x => `<div class="mcard"><div class="tiny dim">${esc(x.cat)} · ${x.origin === '中' ? '中式 ★' : '日式'}${t === '下架区' ? ' · ' + esc(x.box) + '盲盒' : ''}</div>
@@ -932,7 +938,7 @@ PAGES.menu = async () => {
     const cnt = w => items.filter(x => x.weird === w).length;
     body = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><div><b style="font-size:17px">${esc(t)}</b><span class="small dim" style="margin-left:8px">${tier ? `${tier.battery ? tier.battery + ' 电池 · ' : ''}${items.length} 样（饮料 ${items.filter(x => x.cat === '饮料').length} · 吃的 ${items.filter(x => x.cat === '吃的').length}）` : '下架的东西不会被抽到，可以恢复'}</span></div>
         ${tier ? `<button class="btn sm" data-act="m-new">＋ 加一样</button>` : ''}</div>
-      ${tier ? `<div class="small dim" style="margin-bottom:10px">有人送这一档的盲盒，悬浮窗会从这里挑 3 个（很怪、有点怪、正常各一个）给你选，不看开出了什么礼物。</div>` : ''}
+      ${tier ? `<div class="small dim" style="margin-bottom:10px">${tier.name === '隐藏菜单' ? '才艺 / 限定盲盒一次送 3 个以上时，从这里随机抽一样。' : '有人送这一档的盲盒，悬浮窗从这里随机抽一样，不看开出了什么礼物。'}</div>` : ''}
       ${t === '下架区' ? `<div class="mgrid">${items.map(card).join('') || '<div class="small dim">这里还是空的</div>'}</div>`
         : m.weird.map(w => `<div class="label" style="margin:14px 0 6px">${w} · ${cnt(w)} 样</div><div class="mgrid">${items.filter(x => x.weird === w).map(card).join('') || '<div class="small dim">还没有</div>'}</div>`).join('')}`;
   } else if (t === '存罐') {
@@ -1003,7 +1009,7 @@ function trCal(month) {  // 热点的月历：搜过的日子带小点
 }
 const tierRow = x => `<div class="row tier-row" style="margin-bottom:6px"><input class="input" data-f="name" value="${esc(x.name)}" style="width:110px"><input class="input" data-f="battery" value="${esc(x.battery)}" style="width:90px"><input class="input" data-f="keys" value="${esc(x.keys)}"><button class="chip" data-act="row-del">删</button></div>`;
 function itemModal(x) {
-  const m = S.data.menu, cur = m.tiers.find(t => t.name + '盲盒' === S.menuTab);
+  const m = S.data.menu, cur = m.tiers.find(t => (t.name.endsWith('菜单') ? t.name : t.name + '盲盒') === S.menuTab);
   x = x || {name: '', box: cur ? cur.name : m.tiers[0].name, cat: '饮料', weird: '正常', origin: '日', tip: ''};
   const sel = (id, opts, v) => `<select class="input" id="${id}">${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   modal(`<div class="h2">${x.name ? '修改' : '加一样'}</div>
@@ -1051,6 +1057,7 @@ PAGES.settings = async () => {
 
 /* ============================== 点击 ============================== */
 const H = {
+  'blind-mode': async el => { await act(() => api('/api/blind_mode', {on: el.dataset.on === '1'}), el.dataset.on === '1' ? '今天盲盒出杯：开' : '今天盲盒出杯：关（盲盒只道谢）'); load(false); },
   'cup-done': el => act(() => api('/api/live/cup', {act: 'done', id: +el.dataset.id})),
   'cup-undo': () => act(() => api('/api/live/cup', {act: 'undo'})),
   'tr-cal': () => trCal((S.trendDay || '').slice(0, 7)),
@@ -1248,7 +1255,7 @@ const H = {
     const k = el.dataset.t;
     const body = {name, amount};
     if (k === 'gift') body.type = 'gift';
-    else if (k.startsWith('blind')) Object.assign(body, {type: 'blind', box: k.slice(5), num: 1, amount: {幸运: 5, 心动: 15, 才艺: 25, 限定: 5}[k.slice(5)] || 5});
+    else if (k.startsWith('blind')) { const [bx, n] = k.slice(5).split('x'); Object.assign(body, {type: 'blind', box: bx, num: +n || 1, amount: {幸运: 5, 心动: 15, 才艺: 25, 限定: 5}[bx] || 5}); }
     else if (/^g\d$/.test(k)) Object.assign(body, {type: 'guard', level: +k[1]});
     else if (k === 'danmaku') Object.assign(body, {type: 'danmaku', message: $('#tDm').value});
     else body.type = k;
