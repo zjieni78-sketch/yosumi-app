@@ -569,6 +569,13 @@ function lvCards(d) {
     <div class="col" style="gap:10px">${open.map(lvCardHtml).join('') || '<div class="empty">现在没有要谢的</div>'}</div>
     ${done.length ? `<details style="margin-top:12px"><summary class="small dim" style="cursor:pointer">已经谢过的 ${done.length} 个</summary><div class="col" style="gap:8px;margin-top:8px">${done.map(lvCardHtml).join('')}</div></details>` : ''}`;
 }
+function cupCard(d) {  // 待出杯：送了盲盒还没出餐的人（OBS 小纸条上显示的就是这些）
+  const cups = d.cups || [];
+  if (!cups.length && !d.cup_undo) return '';
+  const n = cups.reduce((a, c) => a + Object.values(c.boxes || {}).reduce((x, y) => x + y, 0), 0);
+  return `<div class="card" style="background:#fbf6ea"><div class="row" style="justify-content:space-between"><div class="label" style="margin:0">待出杯 ${n ? n + ' 杯' : '· 都出完了'}</div>${d.cup_undo ? '<a class="small" data-act="cup-undo">撤销刚才的</a>' : ''}</div>
+    ${cups.map(c => `<div class="list-row"><b class="who" data-act="who" data-oid="${esc(c.open_id)}" style="flex:1">${esc(c.call || c.name)}</b><span class="small">${Object.entries(c.boxes || {}).map(([b, k]) => esc(b) + '×' + k).join(' ')}</span><button class="chip green" data-act="cup-done" data-id="${c.id}">出完</button></div>`).join('')}</div>`;
+}
 function lvSide(d) {
   const rem = (d.reminders || []).map(r => `<div class="list-row" style="flex-direction:column;align-items:stretch;margin-bottom:6px">
       <div class="row"><span class="tiny dim">${esc(r.time)}</span><span style="flex:1">${r.open_id ? `<b class="who" data-act="who" data-oid="${esc(r.open_id)}">${esc(r.name)}</b> ` : ''}${esc(r.text)}</span></div>
@@ -581,7 +588,7 @@ function lvSide(d) {
   return `<div class="card sky"><div class="label" style="color:#7d8aa3">话题</div><div class="h2" style="font-size:19px">${esc(d.topic || '话题库空了')}</div>
       <div class="row" style="margin-top:8px">${d.topic ? ((d.topics_used || []).includes(d.topic) ? '<span class="chip green">✓ 正在聊</span>' : `<button class="btn sm" data-act="topic-use" data-t="${esc(d.topic)}">就聊这个</button>`) : ''}<button class="btn sm ghost" data-act="topic-next">换一个</button></div>
       ${(d.topics_used || []).length ? `<div class="small dim" style="margin-top:8px">今天聊过：${d.topics_used.map(t => `${esc(t)} <a data-act="topic-undo" data-t="${esc(t)}">撤销</a>`).join('、')}</div>` : ''}</div>
-    <div class="card"><div class="label">提醒</div>${rem}</div>${testPanel}`;
+    ${cupCard(d)}<div class="card"><div class="label">提醒</div>${rem}</div>${testPanel}`;
 }
 function lvHead(d) {
   const dur = Math.floor((Date.now() / 1000 - d.start) / 60);
@@ -1050,6 +1057,8 @@ PAGES.settings = async () => {
 
 /* ============================== 点击 ============================== */
 const H = {
+  'cup-done': el => act(() => api('/api/live/cup', {act: 'done', id: +el.dataset.id})),
+  'cup-undo': () => act(() => api('/api/live/cup', {act: 'undo'})),
   'tr-cal': () => trCal((S.trendDay || '').slice(0, 7)),
   'tr-calm': el => trCal(el.dataset.m),
   'tr-calpick': el => { modal(''); go('trends/' + el.dataset.d); },
