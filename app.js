@@ -34,7 +34,7 @@ const S = {page: 'today', arg: '', v: -1, home: null, jobs: {}, live: false, dat
 const HIDE_ON_PHONE = ['live', 'clips', 'ledger', 'scene', 'plan', 'assets', 'details', 'guards', 'bdays', 'blind', 'thanks'];  // 这些要用电脑上的数据或文件，手机上不显示
 const GROUPS = [
   ['today', '今日', [['today', '今日'], ['live', '开播'], ['scene', '画面'], ['plan', '安排']]],
-  ['prep', '准备', [['prep', '话题企划'], ['trends', '热点'], ['topics', '话题库'], ['memos', '小抄'], ['assets', '素材库']]],
+  ['prep', '准备', [['prep', '话题企划'], ['trends', '热点'], ['topics', '话题库'], ['memos', '小抄']]],
   ['review', '复盘', [['review', '复盘'], ['clips', '粗剪'], ['calendar', '日历'], ['details', '明细']]],
   ['viewers', '观众', [['viewers', '观众'], ['guards', '舰长'], ['bdays', '生日'], ['blind', '盲盒'], ['thanks', '感谢单']]],
   ['shop', '店铺', [['menu', '菜单'], ['story', '故事'], ['lore', '设定集'], ['persona', '人设档案']]],
@@ -177,6 +177,8 @@ PAGES.today = async () => {
       ${b.last && b.last.next ? `<div class="small" style="margin-top:10px;color:var(--navy)">下次要改：${esc(b.last.next)}</div>` : ''}</div>`
     : '';
   const pr = await api('/api/prep').catch(() => null);
+  const tl = await api('/api/tasting').catch(() => ({lists: []}));
+  const tasting = tl.lists.filter(x => !x.done && !x.test).map(tastingCard).join('');
   const chosen = pr ? [...pr.topic.chosen.map(x => ['聊', x]), ...pr.act.chosen.map(x => ['玩', x])] : [];
   const prepCard = `<div class="card" data-go="prep" style="cursor:pointer"><div class="label">这场准备聊 / 玩什么</div>
       ${chosen.length ? chosen.map(([k, x]) => `<div class="row small" style="margin-top:4px"><span class="chip ${k === '聊' ? 'navy' : 'coral'}">${k}</span><span>${esc(x.title)}</span></div>`).join('')
@@ -205,7 +207,7 @@ PAGES.today = async () => {
         <div><div class="label" style="color:#7d8aa3">${S.live ? '正在营业' : '准备好了就开店'}</div><div style="font-size:24px;font-weight:700;color:var(--navy);letter-spacing:.1em">${S.live ? '直播中' : '开 播'}</div></div>
         <div class="row">${MOBILE ? `<span class="small dim">${S.live ? '电脑那边正在直播' : '开店请在电脑上点'}</span>` : S.live ? '<button class="btn" data-go="live">去直播面板</button>' : '<button class="btn big" data-act="live-start">开店</button><button class="btn ghost" data-act="live-test">测试模式</button>'}</div></div></div>
       ${prepCard}${people}
-    </div><div class="col">${trendCard}${reviewCard}${sticky}${week}</div></div>`;
+    </div><div class="col">${tasting}${trendCard}${reviewCard}${sticky}${week}</div></div>`;
 };
 
 /* ============================== 准备：大话题 / 直播时可以做的事 ============================== */
@@ -576,6 +578,12 @@ function lvCards(d) {
     <div class="col" style="gap:10px">${open.map(lvCardHtml).join('') || '<div class="empty">现在没有要谢的</div>'}</div>
     ${done.length ? `<details style="margin-top:12px"><summary class="small dim" style="cursor:pointer">已经谢过的 ${done.length} 个</summary><div class="col" style="gap:8px;margin-top:8px">${done.map(lvCardHtml).join('')}</div></details>` : ''}`;
 }
+function tastingCard(t) {  // 周五连送 10 个：抽好的 10 样，让观众点，点中的打勾
+  return `<div class="card" style="background:#fdf3e3;border-color:#ecd3a4"><div class="row" style="justify-content:space-between"><div class="label" style="margin:0">实测清单 · ${esc(t.name)} 连送 10 个${esc(t.box)}盲盒${t.test ? ' <span class="chip">测试</span>' : ''}</div><span class="tiny dim">${esc(t.day.slice(5))}</span></div>
+    <div class="small" style="margin:2px 0 6px">从「${esc(t.src)}」里抽的，观众点 <b>${t.pick_n}</b> 样，老板娘实测。点一下打勾。</div>
+    <div class="tastegrid">${t.items.map((x, i) => `<div class="tasteitem ${t.picked.includes(x.name) ? 'on' : ''}" data-act="taste-pick" data-id="${t.id}" data-n="${esc(x.name)}" title="${esc(x.tip || '')}"><span class="tiny dim">${i + 1}</span> ${esc(x.name)} <span class="tiny dim">${esc(x.cat)}${x.weird === '很怪' ? ' · 很怪' : ''}</span></div>`).join('')}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:6px;gap:6px"><button class="chip" data-act="taste-del" data-id="${t.id}">删掉</button><button class="chip green" data-act="taste-done" data-id="${t.id}">实测完了</button></div></div>`;
+}
 function cupCard(d) {  // 待出杯：送了盲盒还没出餐的人（OBS 小纸条上显示的就是这些）
   const cups = d.cups || [];
   if (!cups.length && !d.cup_undo) return '';
@@ -596,7 +604,7 @@ function lvSide(d) {
       <div class="row" style="margin-top:8px">${d.topic ? ((d.topics_used || []).includes(d.topic) ? '<span class="chip green">✓ 正在聊</span>' : `<button class="btn sm" data-act="topic-use" data-t="${esc(d.topic)}">就聊这个</button>`) : ''}<button class="btn sm ghost" data-act="topic-next">换一个</button></div>
       ${(d.topics_used || []).length ? `<div class="small dim" style="margin-top:8px">今天聊过：${d.topics_used.map(t => `${esc(t)} <a data-act="topic-undo" data-t="${esc(t)}">撤销</a>`).join('、')}</div>` : ''}</div>
     <div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between"><span class="label" style="margin:0">今天盲盒出杯</span><span>${d.blind ? blindToggle(d.blind) : ''}</span></div></div>
-    ${cupCard(d)}<div class="card"><div class="label">提醒</div>${rem}</div>${testPanel}`;
+    ${(d.tasting || []).map(tastingCard).join('')}${cupCard(d)}<div class="card"><div class="label">提醒</div>${rem}</div>${testPanel}`;
 }
 function lvHead(d) {
   const dur = Math.floor((Date.now() / 1000 - d.start) / 60);
@@ -843,10 +851,11 @@ PAGES.trends = async () => {
         <button class="daylabel" data-act="tr-cal">${+d.day.slice(5, 7)}月${+d.day.slice(8)}日${d.day === today ? '（今天）' : ''} ▾</button>
         <button class="btn sm ghost" ${newer ? `data-go="trends/${newer}"` : 'disabled'}>后一天 ›</button></div>`;
     })() : ''}
-    <div style="display:flex;gap:20px;align-items:flex-start">
-    <div style="flex:1;min-width:0">${data ? `<div class="h2" style="margin-bottom:4px">补课清单 · ${data.items.length} 条</div><div class="small dim" style="margin-bottom:10px">补完的点「标记补完了」，以后搜热点时，没有大变化就不会再出现</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">${items}</div>` : `<div class="card"><div class="empty">${j && !j.done ? '正在搜……' : j && j.error ? '没搜成功：' + esc(j.error) : '今天的热点还没搜'}
+    ${data ? `<div class="subnav" style="margin:4px 0 12px">${[['learn', `补课清单 · ${data.items.length}`], ['video', `视频选题 · ${(data.videos || []).length}`]].map(([k, n]) => `<a class="${(S.trTab || 'learn') === k ? 'on' : ''}" data-act="tr-tab" data-k="${k}">${n}</a>`).join('')}</div>` : ''}
+    <div>${data && S.trTab === 'video' ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px">${vids || '<div class="small dim">这次没有</div>'}</div>`
+      : data ? `<div class="small dim" style="margin-bottom:10px">补完的点「标记补完了」，以后搜热点时，没有大变化就不会再出现</div><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px">${items}</div>` : `<div class="card"><div class="empty">${j && !j.done ? '正在搜……' : j && j.error ? '没搜成功：' + esc(j.error) : '今天的热点还没搜'}
         ${!(j && !j.done) ? '<div style="margin-top:12px"><button class="btn coral" data-act="trends-run">现在搜</button></div>' : ''}${d.latest ? `<div class="small" style="margin-top:10px"><a data-go="trends/${d.latest}">先看 ${esc(d.latest.slice(5))} 的</a></div>` : ''}</div></div>`}</div>
-    ${data ? `<div class="col" style="width:300px;flex:none;gap:12px"><div class="h2">视频选题 · ${(data.videos || []).length} 个</div>${vids || '<div class="small dim">这次没有</div>'}</div>` : ''}</div>`;
+</div>`;
 };
 
 /* ============================== 日历 ============================== */
@@ -1066,6 +1075,10 @@ PAGES.settings = async () => {
 
 /* ============================== 点击 ============================== */
 const H = {
+  'taste-pick': async el => { await api('/api/tasting', {act: 'pick', id: +el.dataset.id, item: el.dataset.n}); load(false); },
+  'taste-done': async el => { await act(() => api('/api/tasting', {act: 'done', id: +el.dataset.id}), '实测完了，收起来了'); load(false); },
+  'taste-del': async el => { if (!confirm('删掉这张实测清单？')) return; await api('/api/tasting', {act: 'delete', id: +el.dataset.id}); load(false); },
+  'tr-tab': el => { S.trTab = el.dataset.k; load(false); },
   'cal-note': async el => { if (await act(() => api('/api/calendar/note', {date: el.dataset.date, text: $('#calNote').value}), '记下了')) load(false); },
   'blind-mode': async el => { await act(() => api('/api/blind_mode', {on: el.dataset.on === '1'}), el.dataset.on === '1' ? '今天盲盒出杯：开' : '今天盲盒出杯：关（盲盒只道谢）'); load(false); },
   'cup-done': el => act(() => api('/api/live/cup', {act: 'done', id: +el.dataset.id})),
