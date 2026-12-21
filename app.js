@@ -118,6 +118,7 @@ async function poll() {
     S.jobs = d.jobs || {};
     const liveChanged = d.live !== S.live;
     S.live = d.live;
+    document.body.classList.toggle('living', !!d.live);
     if (liveChanged && d.live && !MOBILE && S.page === 'today') { renderSide(); go('live'); return; }  // 开播了就切到直播面板
     if (d.v !== S.v) {
       S.v = d.v;
@@ -143,8 +144,8 @@ function jobBox(j, title) {
 }
 function dateHead(sub, title) {
   const d = new Date();
-  return `<div><div class="script" style="font-size:20px;color:var(--dim)">${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()} · ${WD_EN[(d.getDay() + 6) % 7]}</div>
-    <div class="big-title">${title}</div>${sub ? `<div class="sub" style="margin-top:6px">${sub}</div>` : ''}</div>`;
+  return `<div><div class="row" style="align-items:baseline;gap:12px;flex-wrap:wrap"><div class="big-title">${title}</div><span class="script" style="font-size:19px;color:var(--dim)">${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()} · ${WD_EN[(d.getDay() + 6) % 7]}</span></div>
+    ${sub ? `<div class="sub" style="margin-top:2px">${sub}</div>` : ''}</div>`;
 }
 
 /* ============================== 今日 ============================== */
@@ -156,8 +157,8 @@ PAGES.today = async () => {
   const sj = S.jobs.story, tj = S.jobs.trends;
   const storyCard = h.story ? `<div class="card peach" data-go="story" style="cursor:pointer"><div class="tape"></div>
       <div class="row" style="justify-content:space-between"><div class="label" style="margin:0">今日小故事${h.story.kind ? ' · ' + esc(h.story.kind) : ''}</div>${h.story_seen ? '' : '<span class="script" style="font-size:22px;color:var(--coral);font-weight:700">new!</span>'}</div>
-      <div class="hand" style="font-size:36px;color:#5a4030">${esc(h.story.title)}</div>
-      <p style="margin:8px 0 0;line-height:1.9">${esc(h.story.excerpt)}</p><a class="small">读完整篇 →</a></div>`
+      <div class="hand" style="font-size:28px;color:#5a4030;line-height:1.3">${esc(h.story.title)}</div>
+      <p class="clamp2" style="margin:4px 0 0;line-height:1.7">${esc(h.story.excerpt)}</p><a class="small">读完整篇 →</a></div>`
     : sj && !sj.done ? jobBox(sj, '老板娘正在写今天的故事……').replace('<div class="joblog">', '<div class="tiny dim" style="margin-top:6px">不用等，先做别的也行。写好了左边「店铺」旁边会亮。</div><div class="joblog">')
     : `<div class="card peach"><div class="tape"></div><div class="label">今日小故事</div>
         <div class="dim">${h.ai_ready ? '今天的故事还没写。' : '在「设置」里填好 DeepSeek 的密钥，就会每天自动写一则。'}</div>
@@ -171,39 +172,40 @@ PAGES.today = async () => {
         ${h.ai_ready ? '<button class="btn sm coral" style="margin-top:8px" data-act="trends-run">现在搜</button>' : ''}</div>`;
   const lr = h.last_review;
   const reviewCard = lr ? `<div class="card" data-go="review/${lr.id}" style="cursor:pointer"><div class="label">上一场 ${esc(lr.date)} 的复盘</div>
-      ${[['小复盘', lr.quick], ['后台截图', lr.shots], ['大复盘 · 粗剪', lr.big]].map(([n, ok]) =>
-        `<div class="row" style="margin-top:7px"><span class="mk ${ok ? 'on' : 'off'}">${ok ? '✓' : ''}</span>${n}${ok ? '' : '<span class="small dim">　还没做</span>'}</div>`).join('')}
+      <div class="row wrap small" style="gap:12px">${[['小复盘', lr.quick], ['后台截图', lr.shots], ['大复盘 · 粗剪', lr.big]].map(([n, ok]) =>
+        `<span class="row" style="gap:5px"><span class="mk ${ok ? 'on' : 'off'}">${ok ? '✓' : ''}</span>${n}</span>`).join('')}</div>
       ${b.last && b.last.next ? `<div class="small" style="margin-top:10px;color:var(--navy)">下次要改：${esc(b.last.next)}</div>` : ''}</div>`
-    : `<div class="card"><div class="label">复盘</div><div class="dim small">开播一次以后，这里会显示上一场的复盘。</div></div>`;
+    : '';
   const pr = await api('/api/prep').catch(() => null);
   const chosen = pr ? [...pr.topic.chosen.map(x => ['聊', x]), ...pr.act.chosen.map(x => ['玩', x])] : [];
   const prepCard = `<div class="card" data-go="prep" style="cursor:pointer"><div class="label">这场准备聊 / 玩什么</div>
       ${chosen.length ? chosen.map(([k, x]) => `<div class="row small" style="margin-top:4px"><span class="chip ${k === '聊' ? 'navy' : 'coral'}">${k}</span><span>${esc(x.title)}</span></div>`).join('')
         : '<div class="small dim">还没定。去「准备」页挑一个大话题、一个直播时可以做的事 →</div>'}</div>`;
-  const sticky = `<div class="card sticky"><div class="label">提醒</div>
+  const sticky = `<div class="card sticky"><div class="label">提醒 · 随手记</div>
       ${h.unthanked.length ? `<div class="hand" style="font-size:22px">上次没来得及谢：</div>${h.unthanked.map(u =>
         `<div class="row small"><span>${esc(u.name)}<span class="dim">（${esc(u.what)}）</span></span><button class="chip green" data-act="unthanked-done" data-id="${u.id}">谢过了</button></div>`).join('')}<hr class="sep">` : ''}
       ${h.plans.length ? `<div class="small" style="font-weight:600">上次复盘的计划</div>${h.plans.map(p =>
         `<div class="row small"><span style="flex:1">${esc(p.text)}</span><button class="chip green" data-act="note-done" data-id="${p.id}">做到了</button></div>`).join('')}<hr class="sep">` : ''}
-      <div class="small" style="font-weight:600">答应过客人的事</div>
-      ${(b.notes || []).map(n => `<div class="row small"><span style="flex:1">${esc(n.text)} <span class="dim">${esc(n.date)}</span></span><button class="chip green" data-act="note-done" data-id="${n.id}">完成</button></div>`).join('') || '<div class="small dim">暂无</div>'}
-      <div class="row" style="margin-top:8px"><input class="input" id="noteIn" placeholder="随手记：比如“下次教大家一句关西腔”"><button class="btn sm" data-act="note-add">记下</button></div></div>`;
-  const likely = (b.likely || []).length ? b.likely.map(v => `<span class="chip ${v.tier === '常聊' ? 'navy' : 'coral'}">${esc(v.name)}</span>`).join(' ') : '<span class="small dim">暂无（播几场以后就会有）</span>';
-  const dates = (b.dates || []).map(d => `<div class="small">${d.days === 0 ? '今天' : esc(d.date)}　<b>${esc(d.name)}</b>　${esc(d.what)}</div>`).join('') || '<div class="small dim">近 7 天没有</div>';
-  const week = `<div class="card" style="padding:16px 20px"><div class="label">这一周</div><div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;text-align:center;font-size:12px;margin-top:6px">
-      ${h.week.map(d => `<div style="${d.today ? 'font-weight:700;color:var(--navy)' : ''}">${d.w}<div style="margin-top:5px;height:30px;border-radius:7px;display:flex;align-items:center;justify-content:center;
+      ${(b.notes || []).length ? '<div class="small" style="font-weight:600">答应过客人的事</div>' : ''}
+      ${(b.notes || []).map(n => `<div class="row small"><span style="flex:1">${esc(n.text)} <span class="dim">${esc(n.date)}</span></span><button class="chip green" data-act="note-done" data-id="${n.id}">完成</button></div>`).join('')}
+      <div class="row" style="margin-top:6px"><input class="input" id="noteIn" placeholder="随手记：比如“下次教大家一句关西腔”"><button class="btn sm" data-act="note-add">记下</button></div></div>`;
+  const likely = (b.likely || []).map(v => `<span class="chip ${v.tier === '常聊' ? 'navy' : 'coral'}">${esc(v.name)}</span>`).join(' ');
+  const dates = (b.dates || []).map(d => `<div class="small">${d.days === 0 ? '今天' : esc(d.date)}　<b>${esc(d.name)}</b>　${esc(d.what)}</div>`).join('');
+  const people = likely || dates ? `<div class="card">${likely ? `<div class="label">今晚可能来的人</div><div class="row wrap">${likely}</div>` : ''}${likely && dates ? '<hr class="sep">' : ''}${dates ? `<div class="label">近 7 天的生日 / 纪念日</div>${dates}` : ''}</div>` : '';
+  const week = `<div class="card"><div class="label">这一周</div><div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;text-align:center;font-size:12px;margin-top:4px">
+      ${h.week.map(d => `<div style="${d.today ? 'font-weight:700;color:var(--navy)' : ''}">${d.w}<div style="margin-top:3px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;
         ${d.live ? 'background:var(--navy-l);color:#2f4366' : d.today ? 'border:2px solid var(--navy)' : d.open ? 'border:1px dashed #d9c9b3' : 'border:1px solid transparent'}">${d.live ? d.hours + 'h' : d.d}</div></div>`).join('')}</div></div>`;
-  return `<div class="page-h">${dateHead(h.friday ? '周五 · 微醺夜，老板娘会陪客人喝一点' : h.is_open_day ? '今天是营业日' : '今天不是固定营业日，想播也可以开店', 'Tonight')}
-      <div class="row wrap">${h.bili_ready ? '<span class="chip green">B站已设置</span>' : '<button class="chip coral" data-go="settings">B站还没设置</button>'}
+  return `<div class="page-h">${dateHead(h.friday ? '周五 · 盲盒出杯日' : h.is_open_day ? '今天是营业日' : '今天不是固定营业日，想播也可以开店', 'Tonight')}
+      <div class="row wrap">${h.bili_ready ? '' : '<button class="chip coral" data-go="settings">B站还没设置</button>'}
       ${h.ai_ready ? '' : '<button class="chip coral" data-go="settings">AI 密钥没填</button>'}
       <span class="chip purple">没聊过的话题 ${h.topics_left.left} 个</span>${h.jars ? `<span class="chip coral">存罐客 ${h.jars}</span>` : ''}</div></div>
     ${h.warnings.length ? `<div class="card rose" style="margin-bottom:16px;padding:12px 18px"><b>菜单有问题：</b>${h.warnings.map(esc).join('；')}</div>` : ''}
     <div class="grid2"><div class="col">${storyCard}
-      <div class="card sky"><div class="row" style="justify-content:space-between;align-items:flex-end">
-        <div><div class="label" style="color:#7d8aa3">${S.live ? '正在营业' : '准备好了就开店'}</div><div style="font-size:30px;font-weight:700;color:var(--navy);letter-spacing:.1em">${S.live ? '直播中' : '开 播'}</div></div>
+      <div class="card sky"><div class="row" style="justify-content:space-between;align-items:center">
+        <div><div class="label" style="color:#7d8aa3">${S.live ? '正在营业' : '准备好了就开店'}</div><div style="font-size:24px;font-weight:700;color:var(--navy);letter-spacing:.1em">${S.live ? '直播中' : '开 播'}</div></div>
         <div class="row">${MOBILE ? `<span class="small dim">${S.live ? '电脑那边正在直播' : '开店请在电脑上点'}</span>` : S.live ? '<button class="btn" data-go="live">去直播面板</button>' : '<button class="btn big" data-act="live-start">开店</button><button class="btn ghost" data-act="live-test">测试模式</button>'}</div></div></div>
-      <div class="card"><div class="label">今晚可能来的人</div><div class="row wrap">${likely}</div><hr class="sep"><div class="label">近 7 天的生日 / 纪念日</div>${dates}</div>
-    </div><div class="col">${prepCard}${trendCard}${reviewCard}${sticky}${week}</div></div>`;
+      ${prepCard}${people}
+    </div><div class="col">${trendCard}${reviewCard}${sticky}${week}</div></div>`;
 };
 
 /* ============================== 准备：大话题 / 直播时可以做的事 ============================== */
@@ -366,7 +368,7 @@ PAGES.ledger = async () => {
       <div class="card" style="padding:14px 18px"><div class="label">累计结余（全部月份）</div><div style="font-size:26px;font-weight:700;color:var(--${an < 0 ? 'coral-d' : 'navy'})">${lgSigned(an)}</div>
         <div class="tiny dim">收入 ${lgFmt(all.in, 'CNY')} · 支出 ${lgFmt(all.out, 'CNY')}</div></div></div>
     <div style="display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);gap:18px;align-items:start">
-      <div style="display:grid;gap:14px;position:sticky;top:0">
+      <div style="display:grid;gap:14px">
         <div class="card" style="padding:16px 18px">
           <div class="row" style="justify-content:space-between;margin-bottom:10px"><b style="font-size:17px">${LG.editing ? '改这一笔' : '记一笔'}</b>${LG.editing ? '<button class="btn sm plain" data-act="lg-cancel">取消编辑</button>' : ''}</div>
           <div class="tabs" style="margin-bottom:10px"><span class="chip ${LG.t === 'out' ? 'on' : ''}" data-act="lg-t" data-v="out">支出</span><span class="chip ${LG.t === 'in' ? 'on' : ''}" data-act="lg-t" data-v="in">收入</span></div>
@@ -441,7 +443,7 @@ PAGES.story = async () => {
       <textarea class="input" id="stBody" rows="14" style="margin-top:10px">${esc(s.body)}</textarea>
       <div class="row" style="margin-top:12px"><button class="btn" data-act="story-save" data-id="${s.id}">保存</button><button class="btn plain" data-act="story-cancel">取消</button></div></div>`;
   } else {
-    main = `<div class="card peach" style="padding:36px 42px 30px"><div class="tape"></div><div class="tape b"></div>
+    main = `<div class="card peach" style="padding:24px 30px 20px"><div class="tape"></div><div class="tape b"></div>
       <div class="row" style="justify-content:space-between"><div class="script" style="font-size:20px;color:var(--dim)">${esc(s.day)}${s.edited ? ' · 你改过' : ''}</div><div class="small dim">${esc(s.kind || '')}</div></div>
       <div class="hl-title" style="margin-top:8px">${esc(s.title)}</div>
       <div class="story-body" style="margin-top:16px">${s.body.split('\n').filter(x => x.trim()).map(p => `<p>${esc(p)}</p>`).join('')}</div>
@@ -454,9 +456,10 @@ PAGES.story = async () => {
       <div class="card"><div class="label">开口可以这么说</div><div>${esc(s.opener || '—')}</div></div>
       <div class="card sky"><div class="label" style="color:#7d8aa3">抛给弹幕</div>${arr(s.asks).map(a => `<div>${esc(a)}</div>`).join('') || '—'}</div>
       ${s.recommend ? `<div class="card mint"><div class="label" style="color:#6f8a66">顺手推荐</div><b>${esc(s.recommend)}</b></div>` : ''}` : '';
-  const lore = (d.lore_pending || []).map(l => `<div class="card sticky" style="padding:14px 18px"><div class="label">新设定，记进设定集吗？</div>
-      <div>${esc(l.text)}</div><div class="row" style="margin-top:8px"><button class="chip green" data-act="lore" data-id="${l.id}" data-s="已确认">记下</button>
-      <button class="chip" data-act="lore" data-id="${l.id}" data-s="不要">不要</button></div></div>`).join('');
+  const lp = d.lore_pending || [];  // 新设定：放在故事最上面横着排，看完故事滑上来决定记不记
+  const lore = lp.length ? `<div class="label" style="margin-bottom:4px">新设定，记进设定集吗？</div><div class="lorerow">${lp.map(l => `<div class="card sticky lorecard">
+      <div class="small">${esc(l.text)}</div><div class="row" style="margin-top:6px;gap:6px"><button class="chip green" data-act="lore" data-id="${l.id}" data-s="已确认">记下</button>
+      <button class="chip" data-act="lore" data-id="${l.id}" data-s="不要">删掉</button></div></div>`).join('')}</div>` : '';
   if (welcome) return `<div style="max-width:1100px;margin:10px auto;display:flex;gap:28px;align-items:flex-start"><div style="flex:1;min-width:0">${main}</div><div class="col" style="width:320px">${side}${lore}</div></div>`;
   if (s && !viewId && S.home && !S.home.story_seen) {  // 看到了就算看过（不再强制进店前看完）
     api('/api/story', {action: 'seen'}).then(() => { S.home.story_seen = true; renderSide(); }).catch(() => {});
@@ -465,8 +468,8 @@ PAGES.story = async () => {
   const tab = all.stories.length ? all.stories.map(x => `<div class="list-row ${String(x.id) === viewId ? 'sel' : ''}" data-go="story/${x.id}" style="cursor:pointer;margin-bottom:6px">
       <span class="small dim" style="width:84px">${esc(x.day)}</span><b style="flex:1">${esc(x.title)}</b><span class="chip">${esc(x.kind)}</span>${x.edited ? '<span class="chip navy">改过</span>' : ''}</div>`).join('') : '<div class="empty">还没有</div>';
   return `<div class="page-h">${dateHead('', 'Story')}${viewId ? '<button class="btn ghost" data-go="story">回到今天的故事</button>' : ''}</div>
-    <div style="display:flex;gap:24px;align-items:flex-start"><div style="flex:1;min-width:0">${main}</div><div class="col" style="width:300px">${side}${lore}</div></div>
-    <div class="card" style="margin-top:22px"><div class="label">往期故事</div>${tab}</div>`;
+    ${lore}<div style="max-width:860px">${main}</div>
+    <div class="card" style="margin-top:14px"><div class="label">往期故事</div>${tab}</div>`;
 };
 PAGES.lore = async () => {
   const all = await api('/api/stories');
@@ -525,7 +528,7 @@ function apPanel() {
 function apHero() {
   const c = AP.conf, cur = apComboOf(AP.combo);
   const names = c.apps.filter(a => AP.sel.has(a.id)).map(a => a.name);
-  return `<div class="card sky" style="padding:22px 26px">
+  return `<div class="card sky">
     <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap">
       <div style="flex:1;min-width:280px"><div class="tiny dim">这次用哪个组合</div>
         <div class="row wrap" style="gap:8px;margin-top:8px">${c.combos.map(x => `<span class="chip ${x.id === AP.combo ? 'navy on' : ''}" data-act="ap-combo" data-id="${x.id}" style="cursor:pointer;font-size:14px;padding:4px 14px">${x.id === c.default_combo ? '★ ' : ''}${esc(x.name)}</span>`).join('')}
@@ -540,16 +543,18 @@ function apHero() {
 }
 function apCheck(h) {
   const tr = h.trends || {};
-  return `<div class="card"><div class="label">开店前看一眼</div>
-    <div class="kv"><span>B站开放平台</span>${h.bili_ready ? '<span style="color:var(--green)">已设置</span>' : '<a data-go="settings">去设置</a>'}</div>
-    <div class="kv"><span>DeepSeek 密钥</span>${h.ai_ready ? '<span style="color:var(--green)">已设置</span>' : '<a data-go="settings">去设置（不填也能直播）</a>'}</div>
-    <div class="kv"><span>菜单</span>${(h.warnings || []).length ? `<a data-go="menu" style="color:var(--coral-d)">${h.warnings.length} 个问题</a>` : '<span style="color:var(--green)">正常</span>'}</div>
+  const qs = AP.qt || '';  // 已经设好的（B站、密钥、菜单正常）就不显示，只有没弄好的时候才出来
+  return `<div class="card"><div class="label">开店前看一眼</div><div class="apcheck">
+    ${h.bili_ready ? '' : '<div class="kv"><span>B站开放平台</span><a data-go="settings" style="color:var(--coral-d)">还没设置，去设置</a></div>'}
+    ${h.ai_ready ? '' : '<div class="kv"><span>DeepSeek 密钥</span><a data-go="settings">去设置（不填也能直播）</a></div>'}
+    ${(h.warnings || []).length ? `<div class="kv"><span>菜单</span><a data-go="menu" style="color:var(--coral-d)">${h.warnings.length} 个问题</a></div>` : ''}
+    ${qs === 'installing' ? '<div class="kv"><span>新悬浮窗</span><span class="dim">正在下载安装组件（只有第一次，约 80MB，几分钟）</span></div>' : qs === 'failed' ? '<div class="kv"><span>新悬浮窗</span><span style="color:var(--coral-d)">组件没装上，先用旧的</span></div>' : ''}
     <div class="kv"><span>今晚聊什么</span>${(h.plans || []).length ? `<span>${esc(h.plans.map(p => p.title).join('、'))}</span>` : '<a data-go="prep">还没定</a>'}</div>
     <div class="kv"><span>话题库</span><span>${(h.topics_left || {}).left ?? '—'} 个没聊过</span></div>
     <div class="kv"><span>今日故事</span>${h.story ? (h.story_seen ? '<span style="color:var(--green)">看过了</span>' : '<a data-go="story">写好了，还没看</a>') : '<span class="dim">还没有</span>'}</div>
     ${AP.blind ? `<div class="kv"><span>今天盲盒出杯</span><span>${blindToggle(AP.blind)}</span></div>` : ''}
     ${AP.guards && AP.guards.soon ? `<div class="kv"><span>舰长快到期</span><a data-go="guards" style="color:var(--coral-d)">${AP.guards.current.filter(x => x.left <= 7).map(x => esc(x.call) + (x.left ? `（${x.left}天）` : '（今天）')).join('、')}</a></div>` : ''}
-    ${(h.unthanked || []).length ? `<div class="kv"><span>上次没谢到的</span><a data-go="today" style="color:var(--coral-d)">${h.unthanked.length} 位</a></div>` : ''}</div>`;
+    ${(h.unthanked || []).length ? `<div class="kv"><span>上次没谢到的</span><a data-go="today" style="color:var(--coral-d)">${h.unthanked.length} 位</a></div>` : ''}</div></div>`;
 }
 
 function blindToggle(b) {  // 今天开不开盲盒出杯（周五默认开）
@@ -606,12 +611,12 @@ function lvHead(d) {
 PAGES.live = async () => {
   const d = await api('/api/live');
   if (!d.live) {
-    const [h, gd, bm] = await Promise.all([S.home ? Promise.resolve(S.home) : api('/api/home'), api('/api/x/guards').catch(() => null), api('/api/blind_mode').catch(() => null), apLoad()]);
-    AP.guards = gd; AP.blind = bm;
-    return `<div class="page-h">${dateHead('选好这次要开的软件，点「开店」就一起打开，同时连上B站直播间、打开悬浮面板', 'Open')}</div>
-      ${apHero()}
-      <div style="display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:22px;margin-top:22px;align-items:start">${apPanel()}${apCheck(h)}</div>
-      <div class="small dim" style="margin-top:16px">想在直播画面上放图片、文字？去「今日 → <a data-go="scene">画面</a>」。</div>`;
+    const [h, gd, bm, fq] = await Promise.all([S.home ? Promise.resolve(S.home) : api('/api/home'), api('/api/x/guards').catch(() => null), api('/api/blind_mode').catch(() => null), api('/api/float/status').catch(() => null), apLoad()]);
+    AP.guards = gd; AP.blind = bm; AP.qt = fq && fq.qt;
+    return `<div class="page-h">${dateHead('先看一眼今晚的情况，选好要开的软件，点「开店」', 'Open')}</div>
+      ${apCheck(h)}
+      <div style="margin-top:12px">${apHero()}</div>
+      <div style="margin-top:12px">${apPanel()}</div>`;
   }
   LV.sigCards = LV.sigSide = '';
   return `<div class="page-h" id="lvHead">${lvHead(d)}</div>
@@ -851,34 +856,42 @@ PAGES.calendar = async () => {
   if (!S.calM) { const t = new Date(); S.calM = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}`; }
   const d = await api('/api/calendar?m=' + S.calM);
   const [y, m] = S.calM.split('-').map(Number);
+  if (!S.calSel || !S.calSel.startsWith(S.calM)) S.calSel = (d.days.find(x => x.today) || d.days[0]).date;
+  const first = s => (s || '').split('\n')[0];
   const cells = Array(d.first_weekday).fill('<div></div>').join('') + d.days.map(x => {
-    const cls = ['daycell', x.today ? 'today' : x.live ? 'live' : x.open && !x.future ? 'open' : x.open ? 'open' : '', S.calSel === x.date ? 'sel' : ''].join(' ');
-    return `<div class="${cls}" ${x.live ? `data-act="cal-sel" data-date="${x.date}"` : ''} style="${x.future ? 'opacity:.6' : ''}">
-      <div class="row" style="justify-content:space-between"><span style="${x.today ? 'font-weight:700;color:var(--navy)' : ''}">${x.d}</span><span class="tiny" style="color:#c0684f">${x.w === 4 ? '微醺夜' : x.today ? '今天' : ''}</span></div>
-      ${x.live ? `<div class="tiny" style="background:var(--navy-l);color:#2f4366;border-radius:6px;padding:1px 6px;margin-top:3px">直播 ${esc(x.dur)}</div>
-        <div class="row" style="gap:3px;margin-top:4px"><span class="mk ${x.trends ? 'on' : 'off'}">热</span><span class="mk ${x.quick ? 'on' : 'off'}">小</span><span class="mk ${x.big ? 'on' : 'off'}">大</span></div>` : x.trends ? '<div class="row" style="margin-top:4px"><span class="mk on">热</span></div>' : ''}
+    const cls = ['daycell', x.today ? 'today' : x.live ? 'live' : x.open ? 'open' : '', S.calSel === x.date ? 'sel' : ''].join(' ');
+    return `<div class="${cls}" data-act="cal-sel" data-date="${x.date}" style="cursor:pointer;${x.future && !x.plan && !x.note ? 'opacity:.6' : ''}">
+      <div class="row" style="justify-content:space-between;gap:2px"><span style="${x.today ? 'font-weight:700;color:var(--navy)' : ''}">${x.d}</span>${x.live ? `<span class="tiny" style="color:#2f4366">${esc(x.dur)}</span>` : ''}</div>
+      ${x.plan ? `<div class="calplan">${esc(first(x.plan))}</div>` : ''}
+      ${x.note ? `<div class="calnote">✎ ${esc(first(x.note))}</div>` : ''}
+      ${x.live ? `<div class="row" style="gap:2px;margin-top:2px"><span class="mk ${x.trends ? 'on' : 'off'}">热</span><span class="mk ${x.quick ? 'on' : 'off'}">小</span><span class="mk ${x.big ? 'on' : 'off'}">大</span></div>` : ''}
       ${x.stones.map(s => `<div class="sticker">${esc(s)}</div>`).join('')}</div>`;
   }).join('');
-  const sm = d.summary, ch = d.cheer;
+  const sm = d.summary;
   const sel = d.days.find(x => x.date === S.calSel);
+  const wd = sel ? '周' + '一二三四五六日'[sel.w] : '';
+  const dayCard = sel ? `<div class="card sky"><div class="row" style="justify-content:space-between"><div class="h2">${+sel.date.slice(5, 7)}月${sel.d}日 ${wd}</div>${sel.today ? '<span class="chip navy">今天</span>' : ''}</div>
+      <div class="label" style="margin-top:6px">周表上这天播什么</div>
+      <div class="small">${sel.plan ? esc(sel.plan).replace(/\n/g, '<br>') : '<span class="dim">没写（在「今日 → <a data-go="plan">安排</a>」的周表里写）</span>'}</div>
+      <div class="label" style="margin-top:8px">这天的安排 / 记录</div>
+      <textarea class="input" id="calNote" rows="4" placeholder="比如：下午有课、晚上 9 点才能开播；今天试了新开场……">${esc(sel.note || '')}</textarea>
+      <div class="row" style="margin-top:6px;justify-content:flex-end"><button class="btn sm" data-act="cal-note" data-date="${sel.date}">保存</button></div>
+      ${sel.live ? `<hr class="sep"><div class="small">直播 ${esc(sel.dur)}${sel.count > 1 ? '（' + sel.count + ' 场）' : ''} · 热点${sel.trends ? '看过' : '没看'} · 小复盘${sel.quick ? '做了' : '没做'} · 大复盘${sel.big ? '做了' : '没做'}</div>
+        <div class="row wrap" style="margin-top:6px"><button class="btn sm" data-go="review/${sel.sid}">打开这一场</button>${sel.story ? `<button class="btn sm ghost" data-act="cal-story" data-date="${sel.date}">那天的故事</button>` : ''}<button class="btn sm ghost" data-go="trends/${sel.date}">那天的热点</button></div>` : ''}</div>` : '';
   return `<div class="page-h"><div class="row" style="align-items:baseline;gap:14px"><div class="big-title">${MONTHS[m - 1]}</div><span class="sub">${y} · ${m} 月</span></div>
       <div class="row"><button class="btn sm ghost" data-act="cal-m" data-d="-1">上个月</button><button class="btn sm ghost" data-act="cal-m" data-d="1">下个月</button></div></div>
-    <div style="display:flex;gap:22px;align-items:flex-start"><div class="card" style="flex:1;min-width:0">
-      <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;text-align:center;font-size:13px;color:var(--dim);margin-bottom:6px">${'一二三四五六日'.split('').map((w, i) => `<div style="${i === 4 ? 'color:#c0684f' : ''}">${w}</div>`).join('')}</div>
-      <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(92px,auto);gap:6px">${cells}</div>
-      <div class="row wrap small dim" style="margin-top:12px"><span class="mk on">热</span>看过热点 <span class="mk on">小</span>小复盘 <span class="mk on">大</span>大复盘（空心 = 还没做）　虚线框 = 营业日</div></div>
-    <div class="col" style="width:320px;flex:none">
+    <div class="calwrap"><div class="card" style="min-width:0">
+      <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center;font-size:13px;color:var(--dim);margin-bottom:4px">${'一二三四五六日'.split('').map(w => `<div>${w}</div>`).join('')}</div>
+      <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(74px,auto);gap:5px">${cells}</div>
+      <div class="row wrap tiny dim" style="margin-top:8px"><span class="mk on">热</span>看过热点 <span class="mk on">小</span>小复盘 <span class="mk on">大</span>大复盘　✎ 自己写的记录　虚线框 = 营业日</div></div>
+    <div class="col">${dayCard}
       <div class="card peach"><div class="label">这个月的小结</div>
-        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:6px">
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:4px">
           <div class="stat"><div class="tiny dim">播了</div><div class="n">${sm.sessions} 场</div></div><div class="stat"><div class="tiny dim">一共</div><div class="n">${sm.hours} 小时</div></div>
           <div class="stat"><div class="tiny dim">最长的一场</div><div style="font-weight:700">${esc(sm.longest)}</div></div><div class="stat"><div class="tiny dim">连续营业</div><div class="n">${sm.streak} 周</div></div></div>
-        <div class="small" style="margin-top:10px">收到 ${sm.orders} 份点单 · 熟客 ${sm.regulars} 位 · 复盘 ${sm.reviewed}/${sm.sessions}${sm.big ? ' · 大复盘 ' + sm.big : ''}</div>
-        ${sm.better.length ? `<div class="row wrap" style="margin-top:8px">${sm.better.map(b => `<span class="chip green">${esc(b)}</span>`).join('')}</div>` : ''}
-        ${sm.milestones.length ? `<div style="margin-top:8px">${sm.milestones.map(s => `<span class="sticker" style="font-size:12px;margin-right:4px">${esc(s)}</span>`).join('')}</div>` : ''}</div>
-      <div class="card sticky"><div class="label">${esc(ch.who)} 说</div><div class="hand" style="font-size:23px;line-height:1.45;color:#5a4030">${esc(ch.text)}</div></div>
-      ${sel ? `<div class="card sky"><div class="label" style="color:#7d8aa3">${esc(sel.date)}</div><div class="h2">直播 ${esc(sel.dur)}${sel.count > 1 ? '（' + sel.count + ' 场）' : ''}</div>
-        <div class="kv small"><span>今日热点</span><span>${sel.trends ? '看过' : '没看'}</span></div><div class="kv small"><span>小复盘</span><span>${sel.quick ? '做了' : '还没做'}</span></div><div class="kv small"><span>大复盘</span><span>${sel.big ? '做了' : '还没做'}</span></div>
-        <div class="row" style="margin-top:10px"><button class="btn sm" data-go="review/${sel.sid}">打开这一场</button>${sel.story ? `<button class="btn sm ghost" data-act="cal-story" data-date="${sel.date}">那天的故事</button>` : ''}<button class="btn sm ghost" data-go="trends/${sel.date}">那天的热点</button></div></div>` : ''}
+        <div class="small" style="margin-top:8px">收到 ${sm.orders} 份点单 · 熟客 ${sm.regulars} 位 · 复盘 ${sm.reviewed}/${sm.sessions}${sm.big ? ' · 大复盘 ' + sm.big : ''}</div>
+        ${sm.better.length ? `<div class="row wrap" style="margin-top:6px">${sm.better.map(b => `<span class="chip green">${esc(b)}</span>`).join('')}</div>` : ''}
+        ${sm.milestones.length ? `<div style="margin-top:6px">${sm.milestones.map(s => `<span class="sticker" style="font-size:12px;margin-right:4px">${esc(s)}</span>`).join('')}</div>` : ''}</div>
     </div></div>`;
 };
 
@@ -970,10 +983,7 @@ PAGES.menu = async () => {
     ${m.warnings.length ? `<div class="card rose small" style="margin-bottom:12px">${m.warnings.map(esc).join('<br>')}</div>` : ''}
     ${topicsOnly ? '' : `<div class="tabs">${tabs.map(x => `<span class="chip ${x === t ? 'on' : ''}" data-act="m-tab" data-k="${esc(x)}">${esc(x)}</span>`).join('')}</div>`}
     ${topicsOnly ? `<div class="card" style="max-width:980px">${body}</div>` : ''}<div style="display:${topicsOnly ? 'none' : 'flex'};gap:22px;align-items:flex-start"><div class="card" style="flex:1;min-width:0">${topicsOnly ? '' : body}</div>
-    <div class="col sticky-side" style="width:300px;flex:none"><div class="card sky"><div class="label" style="color:#7d8aa3">试一下</div>
-      <div class="row"><span>¥</span><input class="input" id="tryAmt" value="${esc(S.tryAmt || '66')}"><button class="btn sm" data-act="try" data-k="gift">模拟送礼</button></div>
-      <div class="row wrap" style="margin-top:8px">${[['blind幸运', '幸运盲盒'], ['blind心动', '心动盲盒'], ['blind才艺', '才艺盲盒'], ['blind限定', '限定盲盒'], ['guard', '上舰'], ['renew', '续舰'], ['visit', '存罐客回店']].map(([k, n]) => `<button class="chip navy" data-act="try" data-k="${k}">${n}</button>`).join('')}</div>
-      <div id="tryOut" style="margin-top:10px">${S.tryOut || ''}</div></div></div></div>`;
+</div>`;
 };
 PAGES.topics = () => PAGES.menu();
 function apEditModal(a) {
@@ -1028,7 +1038,7 @@ PAGES.settings = async () => {
   d.items.forEach(it => (groups[it.sec] = groups[it.sec] || []).push(it));
   const NAMES = {'开店': '开店时自动打开', '云同步': '云同步（Supabase）', '手机网页': '手机网页（GitHub Pages）', 'B站开放平台': 'B站开放平台（直播间连接）', 'DeepSeek': 'DeepSeek（故事、热点、复盘）', '设置': '常用', '悬浮窗': '悬浮面板', '菜单': '点单', '提醒': '提醒', '热点': '热点'};
   const HELP = {'身份码': '直播姬 / 开播设置里能看到。不要发给别人。', 'API密钥': 'platform.deepseek.com → API keys。不要发给别人。', '模型': '一般不用改', '录像文件夹': 'OBS 的录像保存位置',
-    '营业日': '用逗号隔开，比如 一,二,五,日', '面板不透明度': '0.2～1：越小背景越透明（只有底色变淡，字不变）。保存后悬浮窗马上跟着变', '字号': '悬浮面板的字多大（默认 15，可以填 12～22）。面板上的 小 / 中 / 大 只改框的大小，字不变；改完点保存，面板会自动换过来', '只有背景透明': '是 = 只有背景透明、字不变淡（重启助手后生效）；如果面板点不动或显示不对，改成“否”，就回到整个面板一起透明', '直播画面里隐藏': '是 = 直播画面和录像里看不到悬浮面板', '免费礼物': '“1分钟一次” 或 “只记录”', '语音模型': 'large-v3-turbo（显卡）',
+    '营业日': '用逗号隔开，比如 一,二,五,日', '面板不透明度': '0.2～1：越小底色越透明（字和按钮不变）。保存后悬浮窗马上跟着变', '字号': '悬浮面板的字多大（默认 15，可以填 12～22）。面板上的 小 / 中 / 大 只改框的大小，字不变；改完点保存，面板会自动换过来', '只有背景透明': '是 = 只有背景透明、字不变淡（重启助手后生效）；如果面板点不动或显示不对，改成“否”，就回到整个面板一起透明', '直播画面里隐藏': '是 = 直播画面和录像里看不到悬浮面板', '免费礼物': '“1分钟一次” 或 “只记录”', '语音模型': 'large-v3-turbo（显卡）',
     'OBS路径': '空着 = 自动找（一般装在 C:\\Program Files\\obs-studio）。找不到时填 obs64.exe 的完整位置', 'VTS路径': '空着 = 通过 Steam 打开。不是 Steam 版就填 VTube Studio.exe 的完整位置',
     '地址': 'Supabase → Project Settings → API → Project URL', '公开密钥': 'Supabase → Project Settings → API Keys → publishable（或 anon public）', '邮箱': '在 Supabase → Authentication 里建的那个用户', 'GitHub仓库': '比如 yosumi/yosumi-app', 'GitHub令牌': 'GitHub → Settings → Developer settings → Fine-grained tokens，只选这个仓库，Contents 选 Read and write'};
   let phone = '';
@@ -1045,11 +1055,12 @@ PAGES.settings = async () => {
       ${c.qr ? `<div style="text-align:center"><div style="background:#fff;padding:8px;border-radius:10px;display:inline-block">${c.qr}</div><div class="tiny dim">用手机相机扫</div></div>` : ''}</div></div>`;
   }
   return `<div class="page-h"><div class="big-title">Settings</div><button class="btn" data-act="settings-save">保存</button></div>
-    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px">${phone}${Object.entries(groups).map(([sec, its]) => `<div class="card"><div class="h2" style="margin-bottom:8px">${esc(NAMES[sec] || sec)}</div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">${Object.entries(groups).map(([sec, its]) => `<div class="card"><div class="h2" style="margin-bottom:8px">${esc(NAMES[sec] || sec)}</div>
       ${its.map(it => `<div style="margin-bottom:10px"><div class="row" style="justify-content:space-between"><span class="small">${esc(it.key)}</span>${it.kind === 'secret' ? `<span class="tiny ${it.filled ? '' : 'dim'}" style="${it.filled ? 'color:var(--green)' : ''}">${it.filled ? '已填 ' + esc(it.value) : '还没填'}</span>` : ''}</div>
         ${it.kind === 'bool' ? `<select class="input set" data-sec="${esc(sec)}" data-key="${esc(it.key)}"><option ${it.value === '是' ? 'selected' : ''}>是</option><option ${it.value !== '是' ? 'selected' : ''}>否</option></select>`
           : `<input class="input set" data-sec="${esc(sec)}" data-key="${esc(it.key)}" ${it.kind === 'secret' ? `type="password" placeholder="${it.filled ? '不改就留空' : '粘贴到这里'}" value=""` : `value="${esc(it.value)}"`}>`}
         ${HELP[it.key] ? `<div class="tiny dim">${esc(HELP[it.key])}</div>` : ''}</div>`).join('')}</div>`).join('')}
+      ${phone}
       <div class="card pc-only"><div class="h2" style="margin-bottom:8px">文件夹</div><div class="small dim">${esc(d.base)}</div>
         <div class="row wrap" style="margin-top:10px">${[['数据', '数据'], ['下播报告', '下播报告（切片）'], ['人设档案.txt', '人设档案'], ['菜单.xlsx', '菜单.xlsx']].map(([p, n]) => `<button class="btn sm ghost" data-act="open" data-p="${esc(p)}">${n}</button>`).join('')}</div></div>
       <div class="card" style="grid-column:1/-1"><div class="h2" style="margin-bottom:8px">运行记录</div><div class="joblog" style="max-height:260px;font-family:monospace">${esc(d.logs.join('\n')) || '—'}</div></div></div>`;
@@ -1057,6 +1068,7 @@ PAGES.settings = async () => {
 
 /* ============================== 点击 ============================== */
 const H = {
+  'cal-note': async el => { if (await act(() => api('/api/calendar/note', {date: el.dataset.date, text: $('#calNote').value}), '记下了')) load(false); },
   'blind-mode': async el => { await act(() => api('/api/blind_mode', {on: el.dataset.on === '1'}), el.dataset.on === '1' ? '今天盲盒出杯：开' : '今天盲盒出杯：关（盲盒只道谢）'); load(false); },
   'cup-done': el => act(() => api('/api/live/cup', {act: 'done', id: +el.dataset.id})),
   'cup-undo': () => act(() => api('/api/live/cup', {act: 'undo'})),
