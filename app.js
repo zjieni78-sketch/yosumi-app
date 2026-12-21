@@ -375,9 +375,7 @@ PAGES.ledger = async () => {
           <div class="row"><input class="input" id="lgAmt" inputmode="decimal" placeholder="金额" value="${esc(f.amt)}" style="font-size:22px;font-weight:700">
             <button class="btn ghost" data-act="lg-cur" style="min-width:84px">${LG.cur === 'CNY' ? '人民币' : '日元'}</button></div>
           <div class="tiny dim" style="margin-top:3px">点「人民币」可以切换成日元</div>
-          ${LG.cur === 'JPY' ? `<div class="card sky" style="padding:10px 12px;margin-top:10px;box-shadow:none;font-size:14px"><div id="lgFx">正在查汇率……</div>
-            <div style="margin-top:8px">实际扣款汇率（可不填）</div><input class="input" id="lgManual" inputmode="decimal" placeholder="不填就用上面的汇率" value="${esc(f.manual)}">
-            <div class="tiny dim" style="margin-top:3px">刷卡、PayPal 有自己的扣款汇率，想按账单算就填账单上的（1 日元 = ? 元）</div></div>` : ''}
+          ${LG.cur === 'JPY' ? '<div class="tiny dim" style="margin-top:6px">日元按付款那天的汇率自动折成人民币</div>' : ''}
           <div class="row wrap" style="gap:6px;margin-top:12px">${d.cats[LG.t].map(c => `<span class="chip ${c === LG.cat ? 'on' : ''}" data-act="lg-cat" data-c="${esc(c)}" style="cursor:pointer;padding:5px 12px;font-size:14px">${esc(c)}</span>`).join('')}</div>
           <div class="row" style="margin-top:12px"><input class="input" type="date" id="lgDate" value="${esc(f.d)}"><input class="input" id="lgNote" maxlength="80" placeholder="备注（可不写）" value="${esc(f.note)}"></div>
           <button class="btn" id="lgSave" data-act="lg-save" style="width:100%;margin-top:14px">${LG.editing ? '保存修改' : '记下'}</button></div>
