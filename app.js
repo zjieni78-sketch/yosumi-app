@@ -579,9 +579,9 @@ function lvCards(d) {
     ${done.length ? `<details style="margin-top:12px"><summary class="small dim" style="cursor:pointer">已经谢过的 ${done.length} 个</summary><div class="col" style="gap:8px;margin-top:8px">${done.map(lvCardHtml).join('')}</div></details>` : ''}`;
 }
 function tastingCard(t) {  // 周五连送 10 个：抽好的 10 样，让观众点，点中的打勾
-  return `<div class="card" style="background:#fdf3e3;border-color:#ecd3a4"><div class="row" style="justify-content:space-between"><div class="label" style="margin:0">实测清单 · ${esc(t.name)} 连送 10 个${esc(t.box)}盲盒${t.test ? ' <span class="chip">测试</span>' : ''}</div><span class="tiny dim">${esc(t.day.slice(5))}</span></div>
+  return `<div class="card" style="background:#fdf3e3;border-color:#ecd3a4"><div class="row" style="justify-content:space-between"><div class="label" style="margin:0">实测清单 · ${esc(t.name)} 连送 ${t.count || 10} 个${esc(t.box)}盲盒${t.test ? ' <span class="chip">测试</span>' : ''}</div><span class="tiny dim">${esc(t.day.slice(5))}</span></div>
     <div class="small" style="margin:2px 0 6px">从「${esc(t.src)}」里抽的，观众点 <b>${t.pick_n}</b> 样，老板娘实测。点一下打勾。</div>
-    <div class="tastegrid">${t.items.map((x, i) => `<div class="tasteitem ${t.picked.includes(x.name) ? 'on' : ''}" data-act="taste-pick" data-id="${t.id}" data-n="${esc(x.name)}" title="${esc(x.tip || '')}"><span class="tiny dim">${i + 1}</span> ${esc(x.name)} <span class="tiny dim">${esc(x.cat)}${x.weird === '很怪' ? ' · 很怪' : ''}</span></div>`).join('')}</div>
+    <div class="tastegrid">${t.items.map((x, i) => `<div class="tasteitem ${t.picked.includes(x.name) ? 'on' : ''}" data-act="taste-pick" data-id="${t.id}" data-n="${esc(x.name)}" title="${esc(x.tip || '')}"><span class="tiny dim">${i + 1}</span> ${esc(x.name)} <span class="tiny dim">${esc(x.cat)}${x.box === '隐藏菜单' ? ' · 隐藏款' : x.weird === '很怪' ? ' · 很怪' : ''}</span></div>`).join('')}</div>
     <div class="row" style="justify-content:flex-end;margin-top:6px;gap:6px"><button class="chip" data-act="taste-del" data-id="${t.id}">删掉</button><button class="chip green" data-act="taste-done" data-id="${t.id}">实测完了</button></div></div>`;
 }
 function cupCard(d) {  // 待出杯：送了盲盒还没出餐的人（OBS 小纸条上显示的就是这些）
@@ -598,7 +598,7 @@ function lvSide(d) {
       ${(r.asks || []).map(a => `<div class="row small" style="color:var(--navy)">下次问：${esc(a.text)}${a.id ? `<button class="chip green" data-act="ask-done" data-id="${a.id}">问过了</button>` : ''}</div>`).join('')}</div>`).join('') || '<div class="small dim">还没有提醒</div>';
   const testPanel = d.test ? `<div class="card mint"><div class="label" style="color:#6f8a66">测试（不会记进观众档案）</div>
       <div class="row"><input class="input" id="tName" value="${esc(S.tName || '阿猫')}" style="width:100px"><span>¥</span><input class="input" id="tAmt" value="${esc(S.tAmt || '30')}" style="width:70px"><button class="btn sm" data-act="t" data-t="gift">送礼</button></div>
-      <div class="row wrap" style="margin-top:8px">${[['free', '免费礼物'], ['blind幸运', '幸运盲盒'], ['blind心动', '心动盲盒'], ['blind才艺', '才艺盲盒'], ['blind限定', '限定盲盒'], ['blind幸运x3', '幸运×3'], ['blind心动x3', '心动×3'], ['blind才艺x3', '才艺×3'], ['blind心动x10', '心动×10'], ['blind才艺x10', '才艺×10'], ['sc', 'SC'], ['g3', '上舰·舰长'], ['g2', '上舰·提督'], ['g1', '上舰·总督'], ['enter', '老客进店'], ['cold', '冷场']].map(([k, n]) => `<button class="chip navy" data-act="t" data-t="${k}">${n}</button>`).join('')}</div>
+      <div class="row wrap" style="margin-top:8px">${[['free', '免费礼物'], ['blind幸运', '幸运盲盒'], ['blind心动', '心动盲盒'], ['blind才艺', '才艺盲盒'], ['blind限定', '限定盲盒'], ['blind幸运x3', '幸运×3'], ['blind心动x3', '心动×3'], ['blind才艺x3', '才艺×3'], ['blind心动x10', '心动×10'], ['blind才艺x10', '才艺×10'], ['blind才艺x20', '才艺×20'], ['sc', 'SC'], ['g3', '上舰·舰长'], ['g2', '上舰·提督'], ['g1', '上舰·总督'], ['enter', '老客进店'], ['cold', '冷场']].map(([k, n]) => `<button class="chip navy" data-act="t" data-t="${k}">${n}</button>`).join('')}</div>
       <div class="row" style="margin-top:8px"><input class="input" id="tDm" placeholder="发一条弹幕（比如：我初二）"><button class="btn sm ghost" data-act="t" data-t="danmaku">发送</button></div></div>` : '';
   return `<div class="card sky"><div class="label" style="color:#7d8aa3">话题</div><div class="h2" style="font-size:19px">${esc(d.topic || '话题库空了')}</div>
       <div class="row" style="margin-top:8px">${d.topic ? ((d.topics_used || []).includes(d.topic) ? '<span class="chip green">✓ 正在聊</span>' : `<button class="btn sm" data-act="topic-use" data-t="${esc(d.topic)}">就聊这个</button>`) : ''}<button class="btn sm ghost" data-act="topic-next">换一个</button></div>
@@ -953,8 +953,8 @@ PAGES.menu = async () => {
     const items = m.items.filter(x => (t === '下架区' ? x.status === '下架' : x.box === tier.name && x.status !== '下架'));
     const card = x => `<div class="mcard"><div class="tiny dim">${esc(x.cat)} · ${x.origin === '中' ? '中式 ★' : '日式'}${t === '下架区' ? ' · ' + esc(x.box) + '盲盒' : ''}</div>
         <div class="mname">${esc(x.name)}</div>${x.tip ? `<div class="tiny" style="color:var(--navy);margin-top:2px">${esc(x.tip)}</div>` : ''}
-        <div class="mbtns">${t === '下架区' ? `<button class="chip green" data-act="m-status" data-n="${esc(x.name)}" data-s="上架">恢复</button><button class="chip" data-act="m-purge" data-n="${esc(x.name)}">彻底删除</button>`
-          : `<button class="chip navy" data-act="m-edit" data-n="${esc(x.name)}">改</button><button class="chip" data-act="m-status" data-n="${esc(x.name)}" data-s="下架">下架</button>`}</div></div>`;
+        <div class="mbtns">${t === '下架区' ? `<button class="chip green" data-act="m-status" data-n="${esc(x.name)}" data-b="${esc(x.box)}" data-s="上架">恢复</button><button class="chip" data-act="m-purge" data-n="${esc(x.name)}" data-b="${esc(x.box)}">彻底删除</button>`
+          : `<button class="chip navy" data-act="m-edit" data-n="${esc(x.name)}" data-b="${esc(x.box)}">改</button><button class="chip" data-act="m-status" data-n="${esc(x.name)}" data-b="${esc(x.box)}" data-s="下架">下架</button>`}</div></div>`;
     const cnt = w => items.filter(x => x.weird === w).length;
     body = `<div class="row" style="justify-content:space-between;margin-bottom:10px"><div><b style="font-size:17px">${esc(t)}</b><span class="small dim" style="margin-left:8px">${tier ? `${tier.battery ? tier.battery + ' 电池 · ' : ''}${items.length} 样（饮料 ${items.filter(x => x.cat === '饮料').length} · 吃的 ${items.filter(x => x.cat === '吃的').length}）` : '下架的东西不会被抽到，可以恢复'}</span></div>
         ${tier ? `<button class="btn sm" data-act="m-new">＋ 加一样</button>` : ''}</div>
@@ -1035,7 +1035,7 @@ function itemModal(x) {
     <div class="row">${sel('fi_box', m.tiers.map(t => t.name), x.box)}${sel('fi_cat', ['饮料', '吃的'], x.cat)}</div>
     <div class="row">${sel('fi_weird', m.weird, x.weird)}<select class="input" id="fi_origin"><option value="日" ${x.origin !== '中' ? 'selected' : ''}>日式</option><option value="中" ${x.origin === '中' ? 'selected' : ''}>中式 / 中日结合 ★</option></select></div>
     <input class="input" id="fi_tip" value="${esc(x.tip)}" placeholder="小提示（可空：在哪部动漫见过、日本人怎么吃……）">
-    <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn plain" data-act="modal-close">取消</button><button class="btn" data-act="m-save" data-old="${esc(x.name)}">保存</button></div></div>`);
+    <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn plain" data-act="modal-close">取消</button><button class="btn" data-act="m-save" data-old="${esc(x.name)}" data-oldbox="${esc(x.name ? x.box : '')}">保存</button></div></div>`);
 }
 
 /* ============================== 设置 ============================== */
@@ -1325,14 +1325,14 @@ const H = {
   'v-del': async () => { if (!confirm('删除这位客人的所有记录？')) return; await act(() => api('/api/viewer/' + encodeURIComponent(S.viewerSel) + '/delete', {})); S.viewerSel = ''; load(false); },
   'm-tab': el => { S.menuTab = el.dataset.k; load(false); },
   'm-new': () => itemModal(null),
-  'm-edit': el => itemModal(S.data.menu.items.find(x => x.name === el.dataset.n)),
+  'm-edit': el => itemModal(S.data.menu.items.find(x => x.name === el.dataset.n && x.box === el.dataset.b)),
   'm-save': async el => {
     const g = k => $('#fi_' + k).value.trim();
     const data = {name: g('name'), box: g('box'), cat: g('cat'), weird: g('weird'), origin: g('origin'), tip: g('tip'), status: '上架'};
-    if (await act(() => api('/api/menu', {action: 'item', data, old: el.dataset.old || null}), '保存了')) { modal(''); load(false); }
+    if (await act(() => api('/api/menu', {action: 'item', data, old: el.dataset.old || null, old_box: el.dataset.oldbox || null}), '保存了')) { modal(''); load(false); }
   },
-  'm-status': async el => { await act(() => api('/api/menu', {action: 'status', name: el.dataset.n, status: el.dataset.s}), el.dataset.s === '下架' ? '已下架（在“下架区”能恢复）' : '已恢复'); load(false); },
-  'm-purge': async el => { if (!confirm('彻底删除「' + el.dataset.n + '」？')) return; await act(() => api('/api/menu', {action: 'purge', name: el.dataset.n})); load(false); },
+  'm-status': async el => { await act(() => api('/api/menu', {action: 'status', name: el.dataset.n, box: el.dataset.b, status: el.dataset.s}), el.dataset.s === '下架' ? '已下架（在“下架区”能恢复）' : '已恢复'); load(false); },
+  'm-purge': async el => { if (!confirm('彻底删除「' + el.dataset.n + '」？')) return; await act(() => api('/api/menu', {action: 'purge', name: el.dataset.n, box: el.dataset.b})); load(false); },
   'row-del': el => el.closest('.row').remove(),
   'tier-add': () => $('#tierRows').insertAdjacentHTML('beforeend', tierRow({name: '', battery: '', keys: ''})),
   'tiers-save': async () => { const v = [...document.querySelectorAll('.tier-row')].map(r => Object.fromEntries([...r.querySelectorAll('[data-f]')].map(i => [i.dataset.f, i.value.trim()]))); await act(() => api('/api/menu', {action: 'section', sec: 'tiers', value: v}), '档位已保存'); load(false); },
