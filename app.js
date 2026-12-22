@@ -457,7 +457,7 @@ PAGES.story = async () => {
       <div class="card"><div class="label">开口可以这么说</div><div>${esc(s.opener || '—')}</div></div>
       <div class="card sky"><div class="label" style="color:#7d8aa3">抛给弹幕</div>${arr(s.asks).map(a => `<div>${esc(a)}</div>`).join('') || '—'}</div>
       ${s.recommend ? `<div class="card mint"><div class="label" style="color:#6f8a66">顺手推荐</div><b>${esc(s.recommend)}</b></div>` : ''}` : '';
-  const lp = d.lore_pending || [];  // 新设定：放在故事最上面横着排，看完故事滑上来决定记不记
+  const lp = [];  // 新设定不再自动提示（需要的话在「设定集」里手动加）
   const lore = lp.length ? `<div class="label" style="margin-bottom:4px">新设定，记进设定集吗？</div><div class="lorerow">${lp.map(l => `<div class="card sticky lorecard">
       <div class="small">${esc(l.text)}</div><div class="row" style="margin-top:6px;gap:6px"><button class="chip green" data-act="lore" data-id="${l.id}" data-s="已确认">记下</button>
       <button class="chip" data-act="lore" data-id="${l.id}" data-s="不要">删掉</button></div></div>`).join('')}</div>` : '';
@@ -475,9 +475,9 @@ PAGES.story = async () => {
 PAGES.lore = async () => {
   const all = await api('/api/stories');
   return `<div class="page-h">${dateHead('', 'Lore')}</div><div class="card" style="max-width:900px">
-    <div class="small dim" style="margin-bottom:8px">AI 写故事时会遵守这里的设定。故事里出现新设定时，会先问你要不要记下。</div>
+    <div class="small dim" style="margin-bottom:8px">AI 写故事时会遵守这里的设定。新设定在下面手动加。</div>
     ${all.lore.map(l => `<div class="list-row" style="margin-bottom:6px"><span style="flex:1">${esc(l.text)}</span><span class="chip ${l.status === '已确认' ? 'green' : ''}">${esc(l.status)}</span>
-      <button class="chip" data-act="lore" data-id="${l.id}" data-s="不要">删掉</button></div>`).join('') || '<div class="small dim">还没有</div>'}
+      ${l.status === '待确认' ? `<button class="chip green" data-act="lore" data-id="${l.id}" data-s="已确认">记下</button>` : ''}<button class="chip" data-act="lore" data-id="${l.id}" data-s="不要">删掉</button></div>`).join('') || '<div class="small dim">还没有</div>'}
     <div class="row" style="margin-top:10px"><input class="input" id="loreIn" placeholder="手动加一条设定，比如“店里的猫叫年糕”"><button class="btn sm" data-act="lore-add">加上</button></div></div>`;
 };
 PAGES.persona = async () => {
@@ -559,7 +559,7 @@ function apCheck(h) {
 }
 
 function blindToggle(b) {  // 今天开不开盲盒出杯（周五默认开）
-  return `<b style="color:${b.on ? 'var(--green)' : 'var(--sub)'}">${b.on ? '开' : '关'}</b> <a class="small" data-act="blind-mode" data-on="${b.on ? 0 : 1}">${b.on ? '关掉' : '打开'}</a><span class="tiny dim" style="margin-left:6px">${b.manual ? '今天手动切过' : b.friday ? '周五默认开' : '不是周五，默认关'}</span>`;
+  return `<span class="seg"><a class="${b.on ? 'on' : ''}" data-act="blind-mode" data-on="1">开</a><a class="${b.on ? '' : 'on'}" data-act="blind-mode" data-on="0">关</a></span>`;
 }
 let LV = {sid: 0, after: 0, sigCards: '', sigSide: '', drawer: null, userScrollAt: 0, unseen: 0};
 const lvCardHtml = c => `<div class="gcard ${c.done ? 'done' : ''} k-${/SC/.test(c.scene) ? 'sc' : /舰|存罐/.test(c.scene) ? 'gd' : 'gf'}">
@@ -894,7 +894,8 @@ PAGES.calendar = async () => {
   const wd = sel ? '周' + '一二三四五六日'[sel.w] : '';
   const dayCard = sel ? `<div class="card sky"><div class="row" style="justify-content:space-between"><div class="h2">${+sel.date.slice(5, 7)}月${sel.d}日 ${wd}</div>${sel.today ? '<span class="chip navy">今天</span>' : ''}</div>
       <div class="label" style="margin-top:6px">周表上这天播什么</div>
-      <div class="small">${sel.plan ? esc(sel.plan).replace(/\n/g, '<br>') : '<span class="dim">没写（在「今日 → <a data-go="plan">安排</a>」的周表里写）</span>'}</div>
+      <textarea class="input" id="calPlan" rows="2" placeholder="比如：杂谈、日语冷知识……（和「安排」里的周表是同一份）">${esc(sel.plan || '')}</textarea>
+      <div class="row" style="margin-top:6px;justify-content:flex-end"><button class="btn sm" data-act="cal-plan" data-date="${sel.date}">保存</button></div>
       <div class="label" style="margin-top:8px">这天的安排 / 记录</div>
       <textarea class="input" id="calNote" rows="4" placeholder="比如：下午有课、晚上 9 点才能开播；今天试了新开场……">${esc(sel.note || '')}</textarea>
       <div class="row" style="margin-top:6px;justify-content:flex-end"><button class="btn sm" data-act="cal-note" data-date="${sel.date}">保存</button></div>
@@ -1115,6 +1116,7 @@ const H = {
   'taste-done': async el => { await act(() => api('/api/tasting', {act: 'done', id: +el.dataset.id}), '实测完了，收起来了'); load(false); },
   'taste-del': async el => { if (!confirm('删掉这张实测清单？')) return; await api('/api/tasting', {act: 'delete', id: +el.dataset.id}); load(false); },
   'tr-tab': el => { S.trTab = el.dataset.k; load(false); },
+  'cal-plan': async el => { if (await act(() => api('/api/calendar/plan', {date: el.dataset.date, text: $('#calPlan').value}), '改好了，周表也一起改了')) load(false); },
   'cal-note': async el => { if (await act(() => api('/api/calendar/note', {date: el.dataset.date, text: $('#calNote').value}), '记下了')) load(false); },
   'blind-mode': async el => { await act(() => api('/api/blind_mode', {on: el.dataset.on === '1'}), el.dataset.on === '1' ? '今天盲盒出杯：开' : '今天盲盒出杯：关（盲盒只道谢）'); load(false); },
   'cup-done': el => act(() => api('/api/live/cup', {act: 'done', id: +el.dataset.id})),
