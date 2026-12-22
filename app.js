@@ -120,8 +120,9 @@ async function poll() {
     S.live = d.live;
     document.body.classList.toggle('living', !!d.live);
     if (liveChanged && d.live && !MOBILE && S.page === 'today') { renderSide(); go('live'); return; }  // 开播了就切到直播面板
-    if (d.v !== S.v) {
-      S.v = d.v;
+    // 直播中礼物、弹幕一直在变：首页数据最多 20 秒拿一次（直播面板自己每秒刷新，不受影响）
+    if (d.v !== S.v && (!d.live || liveChanged || Date.now() - (S.homeAt || 0) > 20000)) {
+      S.v = d.v; S.homeAt = Date.now();
       S.home = await api('/api/home');
       renderSide();
       if (!busy() && (S.page !== 'live' || liveChanged)) await load(false);
@@ -598,13 +599,25 @@ function lvSide(d) {
       ${(r.asks || []).map(a => `<div class="row small" style="color:var(--navy)">下次问：${esc(a.text)}${a.id ? `<button class="chip green" data-act="ask-done" data-id="${a.id}">问过了</button>` : ''}</div>`).join('')}</div>`).join('') || '<div class="small dim">还没有提醒</div>';
   const testPanel = d.test ? `<div class="card mint"><div class="label" style="color:#6f8a66">测试（不会记进观众档案）</div>
       <div class="row"><input class="input" id="tName" value="${esc(S.tName || '阿猫')}" style="width:100px"><span>¥</span><input class="input" id="tAmt" value="${esc(S.tAmt || '30')}" style="width:70px"><button class="btn sm" data-act="t" data-t="gift">送礼</button></div>
-      <div class="row wrap" style="margin-top:8px">${[['free', '免费礼物'], ['blind幸运', '幸运盲盒'], ['blind心动', '心动盲盒'], ['blind才艺', '才艺盲盒'], ['blind限定', '限定盲盒'], ['blind幸运x3', '幸运×3'], ['blind心动x3', '心动×3'], ['blind才艺x3', '才艺×3'], ['blind心动x10', '心动×10'], ['blind才艺x10', '才艺×10'], ['blind才艺x20', '才艺×20'], ['sc', 'SC'], ['g3', '上舰·舰长'], ['g2', '上舰·提督'], ['g1', '上舰·总督'], ['enter', '老客进店'], ['cold', '冷场']].map(([k, n]) => `<button class="chip navy" data-act="t" data-t="${k}">${n}</button>`).join('')}</div>
+      <div class="row wrap" style="margin-top:8px">${[['free', '免费礼物'], ['blind幸运', '幸运盲盒'], ['blind心动', '心动盲盒'], ['blind才艺', '才艺盲盒'], ['blind限定', '限定盲盒'], ['blind幸运x3', '幸运×3'], ['blind心动x3', '心动×3'], ['blind才艺x3', '才艺×3'], ['blind心动x10', '心动×10'], ['blind才艺x10', '才艺×10'], ['blind才艺x20', '才艺×20'], ['sc', 'SC'], ['g3', '上舰·舰长'], ['g2', '上舰·提督'], ['g1', '上舰·总督'], ['enter', '老客进店'], ['cold', '冷场'], ['like', '点赞（连点几下试试）'], ['newbie', '新客人说话'], ['star', '特别关心的人说话'], ['repeat', '4 个人刷同一句'], ['vote', '9 个人投票']].map(([k, n]) => `<button class="chip navy" data-act="t" data-t="${k}">${n}</button>`).join('')}</div>
       <div class="row" style="margin-top:8px"><input class="input" id="tDm" placeholder="发一条弹幕（比如：我初二）"><button class="btn sm ghost" data-act="t" data-t="danmaku">发送</button></div></div>` : '';
   return `<div class="card sky"><div class="label" style="color:#7d8aa3">话题</div><div class="h2" style="font-size:19px">${esc(d.topic || '话题库空了')}</div>
       <div class="row" style="margin-top:8px">${d.topic ? ((d.topics_used || []).includes(d.topic) ? '<span class="chip green">✓ 正在聊</span>' : `<button class="btn sm" data-act="topic-use" data-t="${esc(d.topic)}">就聊这个</button>`) : ''}<button class="btn sm ghost" data-act="topic-next">换一个</button></div>
       ${(d.topics_used || []).length ? `<div class="small dim" style="margin-top:8px">今天聊过：${d.topics_used.map(t => `${esc(t)} <a data-act="topic-undo" data-t="${esc(t)}">撤销</a>`).join('、')}</div>` : ''}</div>
     <div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between"><span class="label" style="margin:0">今天盲盒出杯</span><span>${d.blind ? blindToggle(d.blind) : ''}</span></div></div>
-    ${(d.tasting || []).map(tastingCard).join('')}${cupCard(d)}<div class="card"><div class="label">提醒</div>${rem}</div>${testPanel}`;
+    ${(d.tasting || []).map(tastingCard).join('')}${cupCard(d)}${voteCard(d)}<div class="card"><div class="label">提醒</div>${rem}</div>${testPanel}`;
+}
+function voteCard(d) {  // A/B 投票：画面里要先加「A/B 投票」图层
+  const v = d.vote;
+  if (!v) return `<div class="card" style="padding:12px 16px"><div class="label">A/B 投票</div>
+    <input class="input" id="vtQ" placeholder="问题，比如：猫派还是狗派？" value="${esc(S.vtQ || '')}">
+    <div class="row" style="margin-top:6px"><input class="input" id="vtA" placeholder="A 是…（猫派）" value="${esc(S.vtA || '')}"><input class="input" id="vtB" placeholder="B 是…（狗派）" value="${esc(S.vtB || '')}"></div>
+    <div class="row" style="margin-top:8px;justify-content:space-between"><span class="tiny dim">观众发「A」或「B」，一人一票</span><button class="btn sm" data-act="vote" data-a="start">开始投票</button></div></div>`;
+  const tot = v.na + v.nb, p = n => tot ? Math.round(n / tot * 100) : 0;
+  return `<div class="card" style="padding:12px 16px"><div class="row" style="justify-content:space-between"><span class="label" style="margin:0">A/B 投票 · ${v.open ? '收票中' : '已结束'}</span><span class="tiny dim">共 ${tot} 票</span></div>
+    <div style="margin:6px 0 4px"><b>${esc(v.q || '投票')}</b></div>
+    <div class="small">A ${esc(v.a)} · ${v.na} 票（${p(v.na)}%）</div><div class="small">B ${esc(v.b)} · ${v.nb} 票（${p(v.nb)}%）</div>
+    <div class="row" style="margin-top:8px;justify-content:flex-end">${v.open ? '<button class="btn sm" data-act="vote" data-a="stop">停止收票</button>' : ''}<button class="btn sm ghost" data-act="vote" data-a="clear">收起（画面上也消失）</button></div></div>`;
 }
 function lvHead(d) {
   const dur = Math.floor((Date.now() / 1000 - d.start) / 60);
@@ -647,10 +660,10 @@ AFTER.live = () => {
 const lvAtBottom = () => { const f = $('#lvFeed'); return !f || f.scrollTop + f.clientHeight >= f.scrollHeight - 24; };
 function lvLine(x) {
   const who = `<b class="who" data-act="who" data-oid="${esc(x.open_id)}">${esc(x.call || x.name)}</b>`;
-  const tag = (x.guard ? '<span class="dmtag gd">舰</span>' : '') + (x.test ? '<span class="dmtag">测</span>' : '');
+  const tag = (x.star ? '<span class="dmtag gd">★</span>' : '') + (x.mark ? `<span class="dmtag new">${esc(x.mark)}</span>` : '') + (x.guard ? '<span class="dmtag gd">舰</span>' : '') + (x.test ? '<span class="dmtag">测</span>' : '');
   const tm = `<span class="tm">${esc(x.time)}</span>`;
   switch (x.kind) {
-    case 'enter': return `<div class="dm enter">${tm}<span>${esc(x.name)} 进店了</span></div>`;
+    case 'enter': return x.star ? `<div class="dm">${tm}<span><span class="dmtag gd">★</span>${who} 进店了</span></div>` : `<div class="dm enter">${tm}<span>${esc(x.name)} 进店了</span></div>`;
     case 'free': return `<div class="dm enter">${tm}<span>${esc(x.name)} 送出 ${esc(x.text)}</span></div>`;
     case 'gift': return `<div class="dm gift">${tm}<span>🎁 ${who} 送出 ${esc(x.text)}${x.yuan ? ' · ¥' + x.yuan : ''}</span></div>`;
     case 'sc': return `<div class="dm sc">${tm}<span>◆ 醒目留言 ¥${x.yuan} ${who}：${esc(x.text)}</span></div>`;
@@ -677,8 +690,9 @@ async function lvPull() {
 async function lvLaunchBar() {
   const box = $('#lvLaunch'); if (!box) return;
   let c;
-  try { c = await api('/api/apps'); } catch (e) { return; }
+  try { c = await api('/api/apps?light=1'); } catch (e) { return; }
   const ent = Object.entries(c.launch_state || {});
+  LV.launchDone = ent.every(([, t]) => t !== '等待中');  // 都开好了就不用再问
   const names = Object.fromEntries(c.apps.map(a => [a.id, a.name]));
   box.innerHTML = ent.length ? `<div class="row wrap" style="gap:8px;margin:-6px 0 14px"><span class="tiny dim">这次开的软件：</span>${ent.map(([i, t]) => `<span class="chip ${apStateCls(t)}">${esc(names[i] || i)} · ${esc(t)}</span>`).join('')}</div>` : '';
 }
@@ -691,11 +705,12 @@ async function liveTick(force) {
   $('#lvHead').innerHTML = lvHead(d);
   const sc = JSON.stringify((d.cards || []).map(c => [c.id, c.done, c.sel, c.options.map(o => o.label), c.combo, c.yuan, c.label]));
   if (sc !== LV.sigCards || force) { LV.sigCards = sc; $('#lvCards').innerHTML = lvCards(d); }
-  const ss = JSON.stringify([d.reminders, d.topic, d.topics_used, d.test]);
-  const inSide = document.activeElement && $('#lvSide').contains(document.activeElement);
+  const ss = JSON.stringify([d.reminders, d.topic, d.topics_used, d.test, d.vote]);
+  const ae = document.activeElement;  // 正在侧栏里打字时先不刷新（点按钮不算）
+  const inSide = ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName) && $('#lvSide').contains(ae);
   if ((ss !== LV.sigSide || force) && !inSide) { LV.sigSide = ss; $('#lvSide').innerHTML = lvSide(d); }
   lvPull();
-  if (++LV.n % 4 === 0) lvLaunchBar();
+  if (++LV.n % 4 === 0 && !LV.launchDone) lvLaunchBar();
 }
 LV.n = 0;
 const relive = () => S.page === 'live' && $('#lvFeed') ? liveTick(true) : load(false);
@@ -908,7 +923,7 @@ PAGES.viewers = async () => {
   const sel = S.viewerSel ? await api('/api/viewer/' + encodeURIComponent(S.viewerSel)).catch(() => null) : null;
   const tierChip = t => `<span class="chip ${t === '常聊' ? 'navy' : t === '路人' ? '' : 'coral'}">${esc(t)}</span>`;
   const rows = d.viewers.map(v => `<tr data-act="viewer" data-id="${esc(v.open_id)}" style="cursor:pointer" class="${v.open_id === S.viewerSel ? 'sel' : ''}">
-      <td><b>${esc(v.call || v.name)}</b>${v.call ? `<span class="sumi">${esc(v.name)}</span>` : ''} ${v.age ? `<span class="tiny dim">${esc(v.age)}</span>` : ''}${v.no_name ? ' <span class="tiny dim">不念名字</span>' : ''}</td>
+      <td>${v.star ? '<span style="color:#c9962e">★</span> ' : ''}<b>${esc(v.call || v.name)}</b>${v.call ? `<span class="sumi">${esc(v.name)}</span>` : ''} ${v.age ? `<span class="tiny dim">${esc(v.age)}</span>` : ''}${v.no_name ? ' <span class="tiny dim">不念名字</span>' : ''}</td>
       <td>${tierChip(v.tier)} <span class="tiny dim">${esc(v.jar)}</span></td><td class="small">${esc(v.last)}</td><td class="small">${v.sessions}</td></tr>`).join('');
   let detail = '<div class="card"><div class="empty">点左边的一位客人看详情</div></div>';
   if (sel) {
@@ -916,6 +931,7 @@ PAGES.viewers = async () => {
       <div class="small dim" style="margin-top:4px">来过 ${sel.sessions} 场 · 第一次 ${esc(sel.first)} · 最近 ${esc(sel.last)}${sel.habit ? ' · ' + esc(sel.habit) : ''}</div>
       ${sel.jar ? `<div class="small" style="margin-top:8px;background:rgba(255,255,255,.7);border-radius:8px;padding:6px 10px">${esc(sel.jar.name)} · 上舰 ${sel.jar.count} 次 · ${sel.jar.active ? '有效到 ' + esc(sel.jar.until) : '已到期'}</div>` : ''}</div>
     <div class="card"><div class="label">怎么称呼</div><div class="row"><input class="input" id="vCall" value="${esc(sel.call)}" placeholder="比如：咕咕鸽、阿猫（念台词时用这个）"><button class="btn sm" data-act="v-save" data-k="call">保存</button></div>
+      <div class="row" style="margin-top:8px;justify-content:space-between"><span class="small">★ 特别关心（进店、说话时悬浮窗标出来）</span><button class="chip ${sel.star ? 'on' : ''}" data-act="v-star" data-v="${sel.star ? 0 : 1}">${sel.star ? '开' : '关'}</button></div>
       <div class="row" style="margin-top:8px;justify-content:space-between"><span class="small">不念名字（台词里说“这位客人”）</span><button class="chip ${sel.no_name ? 'on' : ''}" data-act="v-noname" data-v="${sel.no_name ? 0 : 1}">${sel.no_name ? '开' : '关'}</button></div></div>
     <div class="card sky"><div class="label" style="color:#7d8aa3">下次要问的事（进店时会提醒）</div>
       ${sel.asks.map(a => `<div class="row small" style="margin-bottom:4px"><span style="flex:1;${a.done ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(a.text)} <span class="dim">${esc(a.created)}</span></span>
@@ -1039,8 +1055,22 @@ function itemModal(x) {
 }
 
 /* ============================== 设置 ============================== */
+document.addEventListener('change', async e => {  // 一键更新：选了更新包就上传
+  if (e.target.id !== 'updFile' || !e.target.files.length) return;
+  const f = e.target.files[0], msg = $('#updMsg');
+  if (!confirm(`用「${f.name}」更新？（设置和数据不会动）`)) { e.target.value = ''; return; }
+  msg.textContent = '正在更新……';
+  const fd = new FormData(); fd.append('file', f);
+  try {
+    const r = await (await fetch('/api/update', {method: 'POST', body: fd})).json();
+    if (!r.ok) { msg.textContent = ''; toast(r.error || '更新失败'); return; }
+    msg.innerHTML = r.changed.length ? `更新好了${r.version ? '（' + esc(r.version) + '）' : ''}：换了 ${r.changed.length} 个文件。${r.note ? esc(r.note) + ' ' : ''}<button class="btn sm" data-act="restart-app">现在重启助手</button>` : '已经是这个版本了，没有要换的文件';
+  } catch (err) { msg.textContent = ''; toast('更新失败：' + err); }
+  e.target.value = '';
+});
 PAGES.settings = async () => {
   const d = await api('/api/settings');
+  if (!MOBILE) d.backups = (await api('/api/backup').catch(() => ({files: []}))).files;
   const groups = {};
   d.items.forEach(it => (groups[it.sec] = groups[it.sec] || []).push(it));
   const NAMES = {'开店': '开店时自动打开', '云同步': '云同步（Supabase）', '手机网页': '手机网页（GitHub Pages）', 'B站开放平台': 'B站开放平台（直播间连接）', 'DeepSeek': 'DeepSeek（故事、热点、复盘）', '设置': '常用', '悬浮窗': '悬浮面板', '菜单': '点单', '提醒': '提醒', '热点': '热点'};
@@ -1070,6 +1100,12 @@ PAGES.settings = async () => {
       ${phone}
       <div class="card pc-only"><div class="h2" style="margin-bottom:8px">文件夹</div><div class="small dim">${esc(d.base)}</div>
         <div class="row wrap" style="margin-top:10px">${[['数据', '数据'], ['下播报告', '下播报告（切片）'], ['人设档案.txt', '人设档案'], ['菜单.xlsx', '菜单.xlsx']].map(([p, n]) => `<button class="btn sm ghost" data-act="open" data-p="${esc(p)}">${n}</button>`).join('')}</div></div>
+      <div class="card pc-only"><div class="h2" style="margin-bottom:8px">更新和备份</div>
+        <div class="small">一键更新：选我发你的更新包（.zip）。不会动设置（config.ini）和「数据」里的东西，换下来的旧文件放在「数据\\更新备份」。</div>
+        <div class="row" style="margin-top:8px"><label class="btn sm">选更新包…<input type="file" id="updFile" accept=".zip" style="display:none"></label><span class="tiny dim" id="updMsg"></span></div>
+        <div class="small" style="margin-top:12px">数据备份：每次下播后自动备份一次，超过 3 天没备份时打开助手也会备份，只留最近 7 份。</div>
+        <div class="tiny dim" id="bakList" style="margin-top:4px">${(d.backups || []).length ? '最近：' + d.backups.slice(0, 3).map(b => esc(b.time) + '（' + b.mb + 'MB）').join('、') : '还没有备份'}</div>
+        <div class="row" style="margin-top:8px"><button class="btn sm ghost" data-act="backup-now">现在备份一次</button><button class="btn sm ghost" data-act="open" data-p="数据/备份">打开备份文件夹</button></div></div>
       <div class="card" style="grid-column:1/-1"><div class="h2" style="margin-bottom:8px">运行记录</div><div class="joblog" style="max-height:260px;font-family:monospace">${esc(d.logs.join('\n')) || '—'}</div></div></div>`;
 };
 
@@ -1281,6 +1317,7 @@ const H = {
     else if (k.startsWith('blind')) { const [bx, n] = k.slice(5).split('x'); Object.assign(body, {type: 'blind', box: bx, num: +n || 1, amount: {幸运: 5, 心动: 15, 才艺: 25, 限定: 5}[bx] || 5}); }
     else if (/^g\d$/.test(k)) Object.assign(body, {type: 'guard', level: +k[1]});
     else if (k === 'danmaku') Object.assign(body, {type: 'danmaku', message: $('#tDm').value});
+    else if (k === 'like') Object.assign(body, {type: 'like', num: 7});
     else body.type = k;
     await act(() => api('/api/test', body)); relive();
   },
@@ -1317,6 +1354,15 @@ const H = {
   'viewer': el => { S.viewerSel = el.dataset.id; load(false); },
   'v-filter': el => { S.viewerF = el.dataset.k; load(false); },
   'v-save': async el => { const k = el.dataset.k; const v = k === 'call' ? $('#vCall').value : $('#vBday').value; await act(() => api('/api/viewer/' + encodeURIComponent(S.viewerSel), {[k]: v}), '保存了'); load(false); },
+  'v-star': async el => { await act(() => api('/api/viewer/' + encodeURIComponent(S.viewerSel), {star: el.dataset.v === '1'}), el.dataset.v === '1' ? '加到特别关心了' : ''); load(false); },
+  'vote': async el => {
+    const a = el.dataset.a, body = {act: a};
+    if (a === 'start') { Object.assign(body, {q: $('#vtQ').value, a: $('#vtA').value, b: $('#vtB').value}); S.vtQ = body.q; S.vtA = body.a; S.vtB = body.b; }
+    await act(() => api('/api/vote', body), a === 'start' ? '开始投票了（画面里要有「A/B 投票」图层）' : '');
+    LV.sigSide = ''; liveTick(true);
+  },
+  'backup-now': async () => { if (await act(() => api('/api/backup', {}), '备份好了')) load(false); },
+  'restart-app': async () => { if (await act(() => api('/api/restart', {}), '马上重启，几秒后窗口会重新出来')) {} },
   'v-noname': async el => { await act(() => api('/api/viewer/' + encodeURIComponent(S.viewerSel), {no_name: el.dataset.v === '1'})); load(false); },
   'v-age': async el => { await act(() => api('/api/viewer/' + encodeURIComponent(S.viewerSel), {age: el.dataset.v})); load(false); },
   'v-ask': async () => { const t = $('#vAsk').value.trim(); if (!t) return; await act(() => api('/api/viewer/' + encodeURIComponent(S.viewerSel), {ask: t}), '加上了，他下次进店会提醒你'); load(false); },

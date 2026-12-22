@@ -352,3 +352,14 @@ body.living *,body.living *:before,body.living *:after{animation:none!important;
 .sclib{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;max-height:60vh;overflow:auto}.sclibitem{position:relative;border:1px solid var(--line);border-radius:8px;padding:4px;cursor:pointer;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/14px 14px}.sclibitem:hover{border-color:var(--coral)}.sclibitem img,.sclibitem video{width:100%;height:80px;object-fit:contain;display:block}.sclibitem .tpldel{position:absolute;top:2px;right:2px}
 .sclibitem:hover .tpldel{display:block}
 .tastegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:4px}.tasteitem{border:1px solid var(--line);border-radius:7px;padding:3px 8px;font-size:14px;cursor:pointer;background:#fffaf0}.tasteitem.on{background:var(--green-l);border-color:var(--green-m);font-weight:600}.tasteitem.on:before{content:'✓ ';color:var(--green)}
+.sckinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.sckind{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer;background:#fffaf0}
+.sckind:hover{border-color:var(--coral)}
+.sckind .pv{flex:none;width:104px;height:70px;border-radius:7px;display:flex;align-items:center;justify-content:center;overflow:hidden;
+  background-color:#e9e3d8;background-image:linear-gradient(45deg,#d9d1c3 25%,transparent 25%,transparent 75%,#d9d1c3 75%),linear-gradient(45deg,#d9d1c3 25%,transparent 25%,transparent 75%,#d9d1c3 75%);background-size:14px 14px;background-position:0 0,7px 7px}
+.sckind .pvup span{font-size:30px;color:var(--navy)}
+.sckind .pvgrid{display:grid;grid-template-columns:repeat(3,22px);gap:4px;align-content:center;justify-content:center}.sckind .pvgrid i{height:18px;background:#fff;border:1px solid #cfc3ad;border-radius:3px}
+.favmark{position:absolute;top:2px;left:5px;color:#d9a548;font-size:14px}
+.sclibitem .tpldel[data-act=sc-unfav]{display:block;color:#d9a548}
+.sckind .pv.pvdark{background:#4b5a6e}
+.dmtag.new{background:#e8a17f;color:#fff}
